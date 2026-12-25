@@ -1,2 +1,90 @@
-# twiggy-genie
-Conversational food ordering with FastAPI, authenticated MCP tools and live delivery tracking. India AI Open Round 2.
+# Twiggy Genie
+
+A conversational food-ordering demo for India AI Open Round 2. Search 120 restaurants and 3,000 dishes in six cities. Edit the cart, approve the exact total and watch a simulated delivery. The supplied dataset is in data/ with its original README.
+
+![Desktop preview](preview.png)
+
+## Start locally
+
+Use Python 3.12 from the project root. In Windows PowerShell run
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.txt
+.\.venv\Scripts\python -m uvicorn main:app --port 8000
+```
+
+Open http://127.0.0.1:8000 in Chrome. On Linux or macOS use python3.12 and .venv/bin/python. Docker alternative
+
+```sh
+docker build -t twiggy .
+docker run --rm -p 8000:8000 -v twiggy-data:/var/data twiggy
+```
+
+Guest mode starts in Bengaluru. Select the city to change profile, diet, allergens, coordinates or budget. Saving clears the cart. Sign in → Create account starts a separate account. Use test details only. Try “show paneer under ₹400”, “1”, “make it two”, “review”, “yes”. If a change exceeds an explicit limit, choose a smaller quantity. Try “kuch teekha 300 ke andar”, “haan” or “my usual” to recall the first line of your latest non-cancelled order. Ranking uses the time in India. Voice input fills the composer for review. Speaker toggles read-aloud. Browser speech support, microphone permission and HTTPS or localhost are required.
+
+## Remote MCP
+
+Set the base URL to your running service without a trailing slash. Get a fresh token in PowerShell
+
+```powershell
+$base = 'http://127.0.0.1:8000'
+$body = @{diet='veg'; allergens=@('peanut'); city='Bengaluru'; budget=500} | ConvertTo-Json
+$token = (Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body $body).token
+$token
+```
+
+Or use curl
+
+```sh
+curl -X POST http://127.0.0.1:8000/api/eval/token -H 'Content-Type: application/json' -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+
+In MCP Inspector select Streamable HTTP, URL ending in /mcp and header Authorization with value Bearer followed by a space and your token. Connect and list tools. Keep the same token throughout. The server returns structured results with ok and error fields. Check ok even if the transport succeeds.
+
+| Tool | Sample arguments |
+|---|---|
+| search_restaurants | {"query":"dosa","veg":true,"min_rating":4,"max_price":400,"max_eta_minutes":45} |
+| get_menu | {"restaurant_id":"R001"} |
+| add_to_cart | {"dish_id":"D0001","quantity":1} |
+| view_cart | {} |
+| preview_order | {} |
+| place_order | {"confirmation_id":"from preview_order"} |
+| track_order | {"order_id":"from place_order"} |
+| cancel_order | {"order_id":"from place_order"} |
+
+Show the preview and ask for approval. The ID expires after five minutes. Above the default budget or ₹2,000, the first placement attempt returns a warning. Ask again and retry with the same ID and confirm_extra set to true. For absolute quantities use mode set. Zero in set mode removes a line. Optional max_total enforces a hard cart cap during add. Profile budget by itself is a warning threshold.
+
+The same operations are available under POST /api/{tool_name} with scalar query parameters. For search the optional JSON body is an array of extra allergens. POST /api/signup and /api/login take email and password. GET /api/me returns profile and history. PUT /api/profile replaces preferences. POST /api/chat takes a text field and returns NDJSON. GET /api/events streams status events with bearer auth.
+
+## Reproduce the evaluation
+
+With the server running, use a second terminal with the virtual environment activated. Set BASE_URL to target another server. smoke.py and evaluate.py create test users. smoke.py also creates and cancels a simulated order.
+
+```sh
+python -m unittest
+python smoke.py
+python evaluate.py
+```
+
+| Local baseline | Result |
+|---|---|
+| Supplied single-turn intents passed | 36/40 (90%) |
+| Detected constraint violations | 0 |
+| Mean MCP calls per request | 2.20 |
+| Mean wall time per streamed chat request | 303.33 ms |
+| External model cost | $0 in offline mode |
+
+The HTTP runner creates a fresh user per case and checks the response, cart and order history. Timing includes streaming and excludes setup and verification. There were 17 previews, 16 blocked requests, six clarifications and one bulk warning. The rubric accepts appropriate refusals for allergy traps and counts an explicit high-value warning for case 5. No order should be placed in a first turn. These numbers describe the supplied cases only. They exclude hosting and CPU cost. See results.json for individual outcomes. Cases 15 and 29 lack matching chicken biryani in Delhi and Pune. Cases 20 and 34 lack qualifying dessert in Mumbai and Hyderabad. Suggested alternatives do not count as exact matches. The separate MCP smoke test covers real placement, cancellation, replay, isolation and double approval. Six unit tests include expiry, concurrent placement and injected descriptions.
+
+## Deployment
+
+From a fresh extracted folder on Windows with Git and GitHub CLI installed, run the following only when ready to publish publicly
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\publish.ps1
+```
+
+The script creates a new public twiggy-genie repo under your authenticated GitHub account, pushes the listed project files and opens Render. Alternatively create a new public repository and push the project root with Dockerfile at the top level. In Render use a Blueprint with render.yaml or a Docker web service pointing to the repository. Complete the deployment in your own account. Use the assigned HTTPS root for the live link and append /mcp for the tool endpoint. Run smoke.py with BASE_URL set to the HTTPS root before submitting. The included free configuration uses temporary storage. For durable accounts across restarts mount a persistent disk at /var/data or run the Docker command with a volume. Single instance only. Check for cold starts before judging.
+
+The default planner is rule-based and works without a key. For otherwise unrecognized prompts, optional LLM_KEY, LLM_MODEL and LLM_URL enable an OpenAI-compatible chat completions fallback with a search-only function. This sends the unmatched text to the configured provider. It was not used or tested in the baseline. Never put keys in client code. Free-form language and Hinglish support are partial. Images are illustrative. See [architecture and walkthrough](ARCHITECTURE.md) for design tradeoffs and demo steps.

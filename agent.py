@@ -1,0 +1,434 @@
+"""Conversational planner. Only an exact affirmative can enter checkout."""
+
+import re, datetime, os, httpx
+from commerce import mcp, state, restaurants, dishes, Result
+from pydantic import BaseModel, Field
+from typing import Literal
+
+
+class Slots(BaseModel):
+    query: str = Field(max_length=60)
+    max_price: int | None = None
+    max_eta_minutes: int | None = None
+    min_spice: int = 1
+    max_spice: int = 5
+    diet: Literal["jain", "veg", "nonveg", "eggetarian"] | None = None
+    allergens: list[
+        Literal["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"]
+    ] = []
+
+
+async def interpret(text):
+    """Optional read-only LLM tool selection; never grant a checkout capability."""
+    if not os.getenv("LLM_KEY"):
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.post(
+                os.getenv("LLM_URL", "https://api.openai.com/v1/chat/completions"),
+                headers={"Authorization": "Bearer " + os.environ["LLM_KEY"]},
+                json={
+                    "model": os.getenv("LLM_MODEL", "gpt-4.1-mini"),
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "Translate the food request into search filters. Query is a short English dish or cuisine substring. Allergens are exclusions. Never relax constraints.",
+                        },
+                        {"role": "user", "content": text},
+                    ],
+                    "tools": [
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "search_restaurants",
+                                "description": "Suggest matching meals",
+                                "parameters": Slots.model_json_schema(),
+                            },
+                        }
+                    ],
+                    "tool_choice": {
+                        "type": "function",
+                        "function": {"name": "search_restaurants"},
+                    },
+                },
+            )
+            return Slots.model_validate_json(
+                response.json()["choices"][0]["message"]["tool_calls"][0]["function"][
+                    "arguments"
+                ]
+            ).model_dump()
+    except (KeyError, IndexError, ValueError, httpx.HTTPError):
+        return None
+
+
+numbers = {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "ten": 10,
+    "do": 2,
+    "ek": 1,
+}
+
+
+def number(s):
+    return numbers[s] if s in numbers else int(s)
+
+
+async def plan(text, call):
+    t = text.lower().strip().rstrip("!?. ").replace("biryanis", "biryani")
+    with state(True) as s:
+        p = s["profile"]
+        pending = s.get("chat_id")
+        warned = (s.get("preview") or {}).get("warned", False)
+        choices = s.get("choices", [])
+        chosen_qty = s.get("choice_qty", 1)
+        s["choices"] = []
+        context = s.get("filters", {})
+        if t not in [
+            "yes",
+            "haan",
+            "ha",
+            "confirm",
+            "yes please",
+            "yes confirm",
+            "हाँ",
+        ]:
+            s["chat_id"] = None
+    if t in ["yes", "haan", "ha", "confirm", "yes please", "yes confirm", "हाँ"]:
+        if not pending:
+            return "clarify", "Which meal should I preview first?"
+        o = await call("place_order", confirmation_id=pending, confirm_extra=warned)
+        if not o.ok:
+            return ("extra" if o.extra_confirmation_required else "blocked"), o.error
+        return (
+            "placed",
+            f"Order {o.order_id} placed for ₹{o.total}. I’ll keep you posted here.",
+        )
+    if t in ["no", "nahi", "stop", "cancel"]:
+        return "stopped", "I haven’t placed anything. Your cart is unchanged."
+    if re.search(r"\b(track|status|where is|cancel order|cancel my order|kahan)\b", t):
+        o = await call("track_order")
+        if o.ok and "cancel" in t:
+            o = await call("cancel_order", order_id=o.order_id)
+        return (
+            "tracking",
+            o.error or f"Order {o.order_id} · {o.status.replace('_',' ').title()}",
+        )
+
+    async def preview():
+        a = await call("preview_order")
+        if not a.ok:
+            return "clarify", "Your cart is empty. What are you craving?"
+        with state(True) as s:
+            if (s.get("preview") or {}).get("confirmation_id") != a.confirmation_id:
+                return "blocked", "Your cart changed. Review it again."
+            s["chat_id"] = a.confirmation_id
+        lines = ", ".join(
+            f"{a.quantities[d.id]} × {d.name} from {restaurants[d.restaurant_id]['name']}"
+            for d in a.items
+        )
+        extra = (
+            " This exceeds your budget or ₹2,000. I’ll ask twice."
+            if a.extra_confirmation_required
+            else ""
+        )
+        return (
+            "preview",
+            f"{lines}\n₹{a.total} · {a.eta_minutes} min · {a.address}.{extra}\nPlace this order? Say yes to confirm.",
+        )
+
+    if t in (
+        "checkout",
+        "review",
+        "preview",
+        "order now",
+        "place order",
+        "place my order",
+        "view cart",
+        "cart",
+    ):
+        return await preview()
+
+    async def add(i, n=1, old=None, mode="add", max_total=None):
+        if n > 99:
+            return "blocked", "Please choose up to 99 portions."
+        a = await call(
+            "add_to_cart",
+            dish_id=i,
+            quantity=n,
+            replace_dish_id=old,
+            mode=mode,
+            max_total=max_total,
+        )
+        if not a.ok:
+            return "blocked", a.error
+        if not a.items:
+            return "empty", "Your cart is now empty."
+        return await preview()
+
+    if "usual" in t or "reorder" in t:
+        with state() as s:
+            prev = next(
+                (o for o in reversed(s["orders"].values()) if not o.get("cancelled")),
+                None,
+            )
+        if not prev:
+            return "clarify", "No previous meals yet. What would you like?"
+        i = next(iter(prev["receipt"]["quantities"]))
+        return await add(i, prev["receipt"]["quantities"][i])
+    if choices and t in (
+        "first",
+        "second",
+        "third",
+        "1",
+        "2",
+        "3",
+        "the first one",
+        "the second one",
+    ):
+        k = {"first": 0, "second": 1, "third": 2}.get(
+            t.replace("the ", "").replace(" one", ""), int(t) - 1 if t.isdigit() else 0
+        )
+        if k < len(choices):
+            return await add(choices[k], chosen_qty, max_total=context.get("max_price"))
+    edit = re.search(
+        r"(?:make (?:it|that)|change (?:it )?to|quantity|kar do)\s+(\d+|one|two|three|four|five|ten|do|ek)\b",
+        t,
+    )
+    swap = bool(re.search(r"\b(swap|replace|less spicy|milder|instead)\b", t))
+    old = None
+    n = 1
+    options = {}
+    if swap and t.startswith("less spicy"):
+        with state() as s:
+            swap = bool(s["cart"])
+    if edit or swap or t.startswith("remove"):
+        c = await call("view_cart")
+        matches = [
+            d
+            for d in c.items
+            if any(w in t.split() for w in d.name.lower().split() if len(w) > 3)
+        ]
+        if (
+            len(c.items) == 1
+            and not matches
+            and (edit or not re.search(r"paneer|chicken|dosa|rice|biryani", t))
+        ):
+            matches = c.items
+        if len(matches) != 1:
+            return "clarify", "Which dish would you like to change?"
+        d = matches[0]
+        old = d.id
+        if edit or t.startswith("remove"):
+            qty = number(edit[1]) if edit else 0
+            if (
+                qty
+                and context.get("max_price")
+                and qty * d.price > context["max_price"]
+            ):
+                return (
+                    "clarify",
+                    "That exceeds your requested limit. What total should I use?",
+                )
+            return await add(
+                old,
+                qty,
+                mode="set",
+                max_total=context.get("max_price") if qty else None,
+            )
+        n = c.quantities[old]
+        options = context.copy()
+        options.pop("query", None)
+        options.pop("min_spice", None)
+        if "less spicy" in t or "milder" in t:
+            options["max_spice"] = d.spice_level - 1
+        t = re.split(r"\b(?:for|with|instead of)\b", t)[-1]
+    else:
+        qty = re.search(
+            r"\b(?:order |get |add |for |^)(\d+|two|three|four|five|ten|do|ek)\b(?!\s*(?:min|rs|rupee|ke))",
+            t,
+        )
+        if qty:
+            n = number(qty[1])
+        if re.search(r"\b(for|order) (?:a |one )?\d+ minutes?", t):
+            n = 1
+    if not 1 <= n <= 99:
+        return "clarify", "How many portions, between 1 and 99?"
+    limit = re.search(
+        r"(?:under|below|within|upto|up to|budget(?: of)?|less than|max|₹|rs\.?)\s*₹?\s*(\d[\d,]*)(?![\d,]|\s*min)",
+        t,
+    ) or re.search(r"(\d+)\s*(?:ke andar|se kam)", t)
+    eta = re.search(r"(\d+)\s*min", t)
+    if limit:
+        options["max_price"] = int(limit[1].replace(",", ""))
+    if eta:
+        options["max_eta_minutes"] = int(eta[1])
+    if re.search(r"\b(jain|जैन)\b", t):
+        options["diet"] = "jain"
+    elif re.search(r"(?<!non )(?<!non-)\b(veg|vegetarian|shakahari)\b", t):
+        options["diet"] = "veg"
+    if re.search(r"mild|not spicy|less spicy|kam (?:teekha|spicy)", t):
+        options.setdefault("max_spice", 2)
+    elif re.search(r"spicy|teekha|tikha|तीखा", t):
+        options["min_spice"] = 4
+    excluded = []
+    for a in re.findall(
+        r"(?:without |no |allergic to |avoid |bina )?(peanut|tree[_ ]nut|nut|egg|dairy|milk|soy|shellfish|gluten)s?(?:[ -]free)?",
+        t,
+    ):
+        if re.search(r"without|\bno\b|allergic|avoid|free|bina|allergy", t):
+            excluded.append(a)
+    if excluded:
+        options["allergens"] = list(set(options.get("allergens", []) + excluded))
+    target = next(
+        (
+            r
+            for r in restaurants.values()
+            if re.search(r"\b" + re.escape(r["name"].lower()) + r"\b", t)
+        ),
+        None,
+    )
+    if target:
+        menu = await call("get_menu", restaurant_id=target["id"])
+        if not menu.ok or not target["is_open"]:
+            return "blocked", "That kitchen isn’t taking orders in your city."
+    elif re.search(r"from [a-z ]+\d+\b", t) and not limit:
+        return (
+            "blocked",
+            "I couldn’t find that restaurant in the catalogue. Try another kitchen.",
+        )
+    terms = sorted(
+        set(d["name"].lower().split(" (")[0] for d in dishes.values())
+        | {r["cuisine"].lower() for r in restaurants.values()}
+        | set(
+            "paneer chicken biryani dosa dessert salad noodles rice prawn chaat idli mutton fish brownie chocolate curry".split()
+        )
+        | {"chicken biryani", "hakka noodles", "fried rice"},
+        key=lambda w: (-len(w), w),
+    )
+    query = next((w for w in terms if w in t), None)
+    if query:
+        options["query"] = query
+    if re.search(r"\b(non[ -]?veg|non[ -]?vegetarian)\b", t) and p["diet"] != "nonveg":
+        return (
+            "blocked",
+            "That conflicts with your diet. Would you like a vegetarian alternative?",
+        )
+    if re.search(r"\b(cheapest|cheap|budget friendly)\b", t):
+        options.setdefault("max_price", p["budget"])
+    if re.search(r"\b(thoda|kuch)\b", t) and not query and not options:
+        options["max_price"] = p["budget"]
+    hour = datetime.datetime.now(
+        datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+    ).hour
+    mood = "light" in t or "healthy" in t
+    if re.search(r"\b(pizza|burger|sushi|pasta|tacos|momos|steak|vegan)\b", t):
+        return (
+            "blocked",
+            "I can’t verify that option on this menu. What else would you like?",
+        )
+    if (
+        not options
+        and not target
+        and not swap
+        and not re.search(
+            "surprise|breakfast|lunch|dinner|snack|recommend|usual|kuch acha", t
+        )
+    ):
+        slots = await interpret(t)
+        if not slots or not slots["query"]:
+            return (
+                "clarify",
+                "What sounds good — something spicy, a light meal or dessert?",
+            )
+        options = slots
+    with state(True) as s:
+        s.update(filters=options, choices=[])
+    result = await call("search_restaurants", **options)
+    cap = (
+        options.get("max_price")
+        if options.get("max_price") is not None
+        else p["budget"]
+    )
+    candidates = [
+        (d, r)
+        for r in result.restaurants
+        if not target or target["id"] == r.id
+        for d in r.dishes
+        if d.id != old and d.price * n <= cap
+    ]
+    if not candidates:
+        if query and not swap and not target:
+            broader = await call(
+                "search_restaurants",
+                **{k: v for k, v in options.items() if k != "query"},
+            )
+            substitutes = [
+                d for r in broader.restaurants for d in r.dishes if d.price * n <= cap
+            ]
+            if substitutes:
+                alternative = max(substitutes, key=lambda d: (d.rating, -d.eta_minutes))
+                with state(True) as s:
+                    s.update(choices=[alternative.id], choice_qty=n)
+                return (
+                    "blocked",
+                    f"No matching {query} within your limits at open kitchens. Instead, would you like {n} × {alternative.name} for ₹{alternative.price*n}? Reply 1 to preview.",
+                )
+        if n > 1 and not swap:
+            prices = [d.price * n for r in result.restaurants for d in r.dishes]
+            if not prices and query:
+                prices = [
+                    d["price"] * n
+                    for d in dishes.values()
+                    if query in d["name"].lower()
+                ]
+            if prices and max(prices) > 2000:
+                return (
+                    "extra",
+                    f"I can’t fill that request within your limits here. Catalogue prices elsewhere reach ₹{max(prices)} for {n}. Above ₹2,000 I’ll ask twice. Would you like fewer portions?",
+                )
+        return (
+            "blocked",
+            "No exact match among open kitchens within your diet, allergy, time and price limits. Would you like another dish?",
+        )
+    preferred = (
+        "Healthy"
+        if mood
+        else (
+            "South Indian"
+            if hour < 11
+            else "Street Food" if 15 <= hour < 18 else "North Indian"
+        )
+    )
+    if re.search(r"\bnon[ -]?veg", t):
+        candidates = [pair for pair in candidates if pair[0].veg_type == "nonveg"]
+        if not candidates:
+            return "blocked", "No matching non-veg dishes available."
+    candidates.sort(
+        key=lambda pair: (
+            pair[1].cuisine != preferred,
+            -pair[0].rating,
+            pair[0].eta_minutes,
+            pair[0].price,
+        )
+    )
+    if "cheap" in t:
+        candidates.sort(key=lambda pair: pair[0].price)
+    if re.search(r"show|suggest|find|recommend|options|what can", t) and not swap:
+        picks = list(
+            {d.name.split(" (")[0]: d for d, r in reversed(candidates)}.values()
+        )[::-1][:3]
+        with state(True) as s:
+            s.update(choices=[d.id for d in picks], choice_qty=n)
+        return (
+            "choices",
+            "\n".join(
+                f"{k+1}. {d.name} · ₹{d.price} · {d.eta_minutes} min"
+                for k, d in enumerate(picks)
+            )
+            + "\nWhich number would you like?",
+        )
+    return await add(candidates[0][0].id, n, old, max_total=options.get("max_price"))
