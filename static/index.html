@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Twiggy • Genie</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script defer src="/static/app.js"></script>
+  </head>
+  <body>
+    <svg style="display: none" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="pin" viewBox="0 0 24 24">
+        <path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 1 1 16 0" />
+        <circle cx="12" cy="10" r="3" />
+      </symbol>
+      <symbol id="bag" viewBox="0 0 24 24">
+        <path d="M4 7h16l1 15H3zM8 10V6a4 4 0 0 1 8 0v4" />
+      </symbol>
+      <symbol id="mic" viewBox="0 0 24 24">
+        <rect x="9" y="2" width="6" height="13" rx="3" />
+        <path d="M5 11a7 7 0 0 0 14 0M12 18v4" />
+      </symbol>
+      <symbol id="sound" viewBox="0 0 24 24">
+        <path d="M3 9h4l6-5v16l-6-5H3zM17 8q4 4 0 8M20 5q6 7 0 14" />
+      </symbol>
+      <symbol id="avatar" viewBox="0 0 24 24">
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4 21a8 8 0 0 1 16 0" />
+      </symbol>
+      <symbol id="star" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          d="M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3M20 1v6m-3-3h6"
+        />
+      </symbol>
+    </svg>
+    <header>
+      <nav>
+        <button class="brand" id="home">twiggy<span>.</span></button
+        ><button id="locationBtn">
+          <svg><use href="#pin" /></svg><span id="city">Bengaluru</span>⌄
+        </button>
+        <div class="grow"></div>
+        <button id="historyBtn">Orders</button
+        ><button id="settings">
+          <svg><use href="#avatar" /></svg><span id="diet">Veg</span></button
+        ><button id="account">Sign in</button
+        ><button id="mobile">
+          <svg><use href="#bag" /></svg><b id="count">0</b>
+        </button>
+      </nav>
+    </header>
+    <main>
+      <section>
+        <div id="intro">
+          <div class="hero">
+            <label
+              ><svg><use href="#star" /></svg> ASK GENIE</label
+            >
+            <h1>What are you<br />craving<span> today?</span></h1>
+            <p>Tell me your budget, mood or dietary needs.</p>
+            <svg class="art" viewBox="0 0 300 220" aria-hidden="true">
+              <g
+                stroke="#312116"
+                stroke-width="4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <g transform="rotate(-9 150 110)">
+                  <path
+                    fill="#fff7e8"
+                    d="M89 81Q47 80 59 49Q64 34 85 35Q92 4 122 19Q150 -3 166 24Q197 15 200 43Q201 64 177 66L176 90H89Z"
+                  />
+                  <path fill="none" d="M108 71l-5-18m41 17 5-21" />
+                  <path
+                    fill="#ff5937"
+                    d="M137 70Q205 70 205 143Q206 200 263 136Q260 199 149 201Q58 202 62 139Q64 69 137 70Z"
+                  />
+                  <g fill="#291f17">
+                    <ellipse cx="107" cy="118" rx="4" ry="10" />
+                    <ellipse cx="154" cy="118" rx="4" ry="10" />
+                  </g>
+                  <path
+                    fill="none"
+                    d="M117 133q12 20 27 0M78 144Q37 175 30 120m160 24q36 2 47-30"
+                  />
+                  <path
+                    stroke="#ffad85"
+                    stroke-width="9"
+                    d="M88 131h8m70 0h8"
+                  />
+                  <path
+                    fill="#fff6dc"
+                    d="M26 120V94Q8 90 11 64l4-16 3 27 9 1 3-31 4 31 9-2 5-25Q54 86 36 94v26zM232 116l9-28q-19-12-4-36 22-30 30 0 4 28-16 38l-9 29z"
+                  />
+                </g>
+                <path
+                  fill="#ffbf31"
+                  stroke-width="2.5"
+                  d="M30 145q1 20 16 21-15 1-16 21-2-20-17-21 15-1 17-21M215 15q1 15 14 17-13 1-14 17-2-16-14-17 12-2 14-17"
+                />
+              </g>
+            </svg>
+          </div>
+          <div class="chips">
+            <button>Spicy under ₹300</button><button>Light lunch</button
+            ><button>Ready in 30 min</button><button>My usual</button>
+          </div>
+          <div class="heading">
+            <h2 id="picks">Popular picks</h2>
+            <button id="browse">Browse kitchens →</button>
+          </div>
+          <div id="cards"></div>
+        </div>
+        <div id="chat" hidden>
+          <div class="heading">
+            <h2>
+              <svg><use href="#star" /></svg> Genie
+            </h2>
+            <button id="reset">＋ New chat</button>
+          </div>
+          <div id="messages" aria-live="polite"></div>
+        </div>
+        <div class="composer">
+          <form id="ask">
+            <svg><use href="#star" /></svg
+            ><input
+              id="prompt"
+              maxlength="800"
+              required
+              placeholder="Ask Genie for a meal…"
+              autocomplete="off"
+            /><button
+              type="button"
+              id="speaker"
+              title="Read replies aloud"
+              aria-label="Read replies aloud"
+            >
+              <svg><use href="#sound" /></svg></button
+            ><button type="button" id="voice" title="Speak" aria-label="Speak">
+              <svg><use href="#mic" /></svg></button
+            ><button class="primary" aria-label="Send">↑</button>
+          </form>
+        </div>
+      </section>
+      <aside>
+        <div class="heading">
+          <h2>
+            <svg><use href="#bag" /></svg>Your cart
+          </h2>
+          <button id="closeCart">×</button>
+        </div>
+        <div id="cart"></div>
+        <div class="prefs">
+          <div class="heading">
+            <b>Meal preferences</b><button id="edit">Edit</button>
+          </div>
+          <div id="tags"></div>
+          <small
+            >Checked against listed ingredients. Cross-contact isn’t
+            verified.</small
+          >
+        </div>
+      </aside>
+    </main>
+    <dialog>
+      <div class="heading">
+        <h2 id="title"></h2>
+        <button id="close">×</button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <div id="toast" hidden></div>
+  </body>
+</html>
