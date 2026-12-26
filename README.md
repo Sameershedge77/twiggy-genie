@@ -2,6 +2,31 @@
 
 A conversational food-ordering demo for India AI Open Round 2. Search 120 restaurants and 3,000 dishes in six cities. Edit the cart, approve the exact total and watch a simulated delivery. The supplied dataset is in data/ with its original README.
 
+[Open Genie](https://twiggy-genie-9ppt.onrender.com/) · [Check storage](https://twiggy-genie-9ppt.onrender.com/health) · [Architecture and walkthrough](ARCHITECTURE.md)
+
+## Test access
+
+Open the live app in a private window. It creates an isolated guest session automatically. No shared credentials or API keys are needed. Use fictional delivery details. To test account history, choose Sign in → Create account with an email you control and a unique test password of at least eight characters. The new account has its own bag.
+
+Try “show paneer under ₹400” in Bengaluru, select a kitchen and review the bag. Say “yes” only to simulate placement. To test group ordering, open an invite in a second browser profile. Only the host can collect the shared selections.
+
+For an external assistant, use Streamable HTTP at `https://twiggy-genie-9ppt.onrender.com/mcp`. Obtain a fresh bearer token from the same host using the [token examples](#remote-mcp). Keep each token private.
+
+## Feature status
+
+| Flow | Status and limits |
+| --- | --- |
+| Search and recommendations | Implemented across six cities using the supplied catalogue. Availability, prices and travel estimates are simulated. |
+| Chat and voice | English, Hindi, Marathi and Hinglish are supported to varying degrees. Speech depends on browser support and permissions. |
+| Budget planning | Includes the existing bag and plans for 1–12 diners. A proposed meal expires after five minutes. |
+| Shared bag | Implemented. Local tests cover host access, stale totals and duplicate collection. Members refresh manually. |
+| Checkout and tracking | Eight MCP tools, explicit approval, extra confirmation above budget or ₹2,000 and simulated status events. No charges or real delivery. |
+| Persistence and receipts | PostgreSQL on Render or SQLite locally. Email is optional. Guest orders skip receipts. |
+
+## Configuration
+
+[.env.example](.env.example) lists optional settings with blank credentials. Local Python reads the process environment. It does not load a file automatically. For Docker, copy the template to a private .env file and pass `--env-file .env` to docker run. Leave DATABASE_URL blank for local SQLite. Keep provider keys on the server. Set BASE_URL in the test runner's shell separately.
+
 ![Desktop preview](preview.png)
 
 ## Start locally
@@ -25,7 +50,7 @@ Guest mode starts in Bengaluru. Select the city to change profile, diet, allerge
 
 ## Remote MCP
 
-Set the base URL to your running service without a trailing slash. Get a fresh token in PowerShell
+For the deployed service replace http://127.0.0.1:8000 with https://twiggy-genie-9ppt.onrender.com in either example. Get a fresh token in PowerShell
 
 ```powershell
 $base = 'http://127.0.0.1:8000'
@@ -77,17 +102,17 @@ python evaluate.py
 
 The HTTP runner creates a fresh user per case and checks the response, cart and order history. When kitchens are offered the runner verifies the cart is empty and selects option 1. Time includes both turns, streaming and the intermediate cart check. There were 17 previews, 16 blocked requests, six clarifications and one bulk warning. The rubric accepts appropriate refusals for allergy traps and counts an explicit high-value warning for case 5. No order should be placed in a first turn. These numbers describe the supplied cases only. They exclude hosting and CPU cost. See results.json for individual outcomes. Cases 15 and 29 lack matching chicken biryani in Delhi and Pune. Cases 20 and 34 lack qualifying dessert in Mumbai and Hyderabad. Suggested alternatives do not count as exact matches. The separate MCP smoke test covers real placement, cancellation, replay, isolation and double approval. Eighteen unit tests include expiry, concurrent placement and injected descriptions.
 
+## AI usage log
+
+| Stage | Assistance | Verification and limits |
+| --- | --- | --- |
+| Dec 25 · Initial build | ChatGPT with Codex helped interpret the brief, implement the FastAPI service, MCP tools and web interface, and draft tests and documentation. AI-generated food imagery illustrates the interface. | The supplied JSON files determine dish names, prices and dietary labels. Images do not establish ingredients. |
+| Dec 26 · Iteration | Codex helped refine multilingual turns, checkout checks, PostgreSQL support, shared bags and meal planning. It also assisted with the GitHub and Render deployment. | A vague request initially received a generic fallback. The revised response asks about dish, cuisine, spice or budget. The offline evaluation passed 36 of 40 cases with zero detected constraint violations. |
+| Runtime | Optional Groq or compatible model calls suggest filters and dish names for some requests. The local planner also works without a provider key. | Catalogue matching and commerce checks run in Python. The model cannot authorize checkout. The published baseline ran without paid model calls. |
+
 ## Deployment
 
-From a fresh extracted folder on Windows with Git and GitHub CLI installed, run the following only when ready to publish publicly
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\publish.ps1
-```
-
-The script creates a new public twiggy-genie repo under your authenticated GitHub account, pushes the listed project files and opens Render. Alternatively create a new public repository and push the project root with Dockerfile at the top level. In Render use a Blueprint with render.yaml or a Docker web service pointing to the repository. Complete the deployment in your own account. Use the assigned HTTPS root for the live link and append /mcp for the tool endpoint. Run smoke.py with BASE_URL set to the HTTPS root before submitting. The included free configuration uses temporary storage. For durable accounts across restarts mount a persistent disk at /var/data or run the Docker command with a volume. Single instance only. Check for cold starts before judging.
-
-The default planner is rule-based and works without a key. For otherwise unrecognized prompts, optional LLM_KEY, LLM_MODEL and LLM_URL enable an OpenAI-compatible chat completions fallback with a search-only function. This sends the unmatched text to the configured provider. It was not used or tested in the baseline. Never put keys in client code. Free-form language and Hinglish support are partial. Images are illustrative. See [architecture and walkthrough](ARCHITECTURE.md) for design tradeoffs and demo steps.
+Deploy the root Dockerfile as a single Render web service. Set server secrets in the Render environment. Check GET /health after deployment and run smoke.py against a disposable test environment. The free service can take time to wake up. The current free PostgreSQL instance expires January 25, 2027. Migrate or extend it before expiry to retain data and keep the service available.
 
 ## Kitchen selection, tracking and receipts
 
@@ -97,7 +122,7 @@ Optional server environment variables in Render
 
 - GROQ_API_KEY enables Groq for broad cravings and indirect food descriptions. GROQ_MODEL defaults to openai/gpt-oss-20b. The model receives the request text and can propose search filters, a response theme and ranked dish names. Only catalogue matches are shown. Ask for dish names to recap the same numbered choices. Keep sensitive data out of chat.
 - SENDGRID_API_KEY (Mail Send permission) and MAIL_FROM enable transactional receipts for accounts with an email. Set MAIL_FROM to the address verified in SendGrid. The display name is Twiggy Genie. Use SENDGRID_SANDBOX=true for validation only. Remove it or set false for actual sending. Guest orders skip email. This demo does not verify mailbox ownership, so use test accounts you control. Email accepted means the provider accepted the request. Delivery is not guaranteed.
-- Test provider calls use mocks. Free hosting uses ephemeral storage. Saved carts, registered accounts and pending receipts only last for the life of the database.
+- Test provider calls use mocks. Local files on the free web service are ephemeral. Saved carts, registered accounts and pending receipts only last for the life of the database.
 
 ## Language and tracking
 

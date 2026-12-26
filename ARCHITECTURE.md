@@ -4,23 +4,38 @@ The web client and third-party assistants share one authority for purchases. All
 
 ```mermaid
 flowchart TD
-  Browser -->|Bearer + chat| Planner
-  Browser -->|Menu and cart| API
-  Client[External MCP client] -->|Bearer + Streamable HTTP| MCP
-  Planner -->|call_tool| MCP[FastMCP registry]
-  MCP --> Commerce
-  API[FastAPI] --> Commerce
-  Commerce --> JSON[Seed catalogue]
-  Commerce --> SQLite
-  SQLite --> Simulator[Elapsed-time simulator]
-  Simulator -->|SSE| Browser
+  Browser -->|Chat| API[FastAPI and bearer authentication]
+  Browser -->|Bag and group actions| API
+  API --> Planner[Conversation planner]
+  Planner -->|Optional suggestions| Model[Groq or compatible provider]
+  Planner -->|In-process tool call| MCP[FastMCP registry]
+  Client[External assistant] -->|Streamable HTTP /mcp| API
+  API -->|MCP requests| MCP
+  MCP --> Commerce[Commerce checks]
+  API -->|Direct cart operations| Commerce
+  Commerce --> Catalogue[Seed JSON]
+  Commerce --> DB[(PostgreSQL or SQLite)]
+  API -->|Group transactions| DB
+  DB --> Simulator[Elapsed time and order status]
+  Simulator -->|Server-sent events| Browser
 ```
+
+## Data model and trade-offs
+
+| Record | Stored data | Design choice |
+| --- | --- | --- |
+| users | ID, optional email and password hash, JSON state containing profile, bag, choices, preview and order history | One locked account update can validate and consume a preview. Long histories increase write size. |
+| sessions | Token digest, user reference and expiry | Multiple sessions can reference one account. Logout revokes a session. |
+| parties | Invite digest, host reference, versioned JSON membership and quantities, expiry | Members share selections for two hours. Private bags remain separate until collection. |
+| Catalogue | Restaurant and dish IDs linked by restaurant_id in seed files | Reproducible evaluation with no live inventory updates. |
+
+PostgreSQL uses a connection pool and row locks for state changes. SQLite uses BEGIN IMMEDIATE, which serializes writers. Group collection locks the group and reads member state in user ID order. The server verifies the host, checks the displayed version and revalidates each selection before merging it into the host bag. Collection closes the group and invalidates checkout. Placement still requires a fresh preview.
 
 ## Request boundaries
 
-Authentication middleware resolves the bearer digest into a request-scoped user ID. No tool accepts an owner ID. SQLite stores accounts, sessions and per-account JSON aggregates. Each aggregate contains the profile, quantities keyed by dish ID, the current preview, conversation slots and order receipts. BEGIN IMMEDIATE serializes validation and writes, including simultaneous placement attempts. This trades throughput for a simple atomic checkout. Run one worker and use persistent storage. Larger deployments should normalize order lines and move to a shared transactional database.
+The middleware resolves a bearer digest to a request-scoped user ID. Tools never take an owner ID from the caller. Chat streams newline-delimited JSON with tool traces and response text. Orders use a separate event stream. A single worker keeps conversation locks local. Multiple workers would need shared coordination for multi-step turns.
 
-The app calls FastMCP's registry in process. The smoke test uses the official Python client over the network, including negotiation, schemas and two separate identities. Restaurant descriptions never enter tool results, browser markup or model input. The optional model can suggest search arguments only. The planner accepts a short allowlist of affirmative messages for a pending chat preview. Changing profile, editing quantities or replacing a preview invalidates the previous ID. A client can assert approval, so the remote protocol enforces sequence and ownership but cannot prove that a human clicked yes.
+The app calls FastMCP's registry in process. The smoke test uses the official Python client over the network, including negotiation, schemas and two separate identities. Restaurant descriptions never enter tool results, browser markup or model input. The optional model suggests search filters, themes and dish names. The server resolves suggestions against the catalogue. The planner accepts a short allowlist of affirmative messages for a pending chat preview. Changing profile, editing quantities or replacing a preview invalidates the previous ID. A client can assert approval, so the remote protocol enforces sequence and ownership but cannot prove that a human clicked yes.
 
 ## Matching and time
 
@@ -38,4 +53,4 @@ Order lifecycle is a function of creation time, advancing every 20 seconds for a
 
 ## Operational limits
 
-Demo authentication uses salted scrypt hashes, hashed week-long bearer tokens, explicit logout and browser local storage. Keep this demo on HTTPS and avoid real personal data. Before production, add rate limits, token cleanup, email verification, stronger browser session handling, host allowlisting at the proxy and a managed database. The test token route intentionally creates fresh accounts. It should be disabled outside evaluation. Never commit a database, real credentials or model keys.
+Demo authentication uses salted scrypt hashes, hashed week-long bearer tokens, explicit logout and browser local storage. Keep this demo on HTTPS and avoid real personal data. Before production, add rate limits, token cleanup, email verification, stronger browser session handling, host allowlisting at the proxy and normalized order storage. The test token route intentionally creates fresh accounts. It should be disabled outside evaluation. Never commit a database, real credentials or model keys.
