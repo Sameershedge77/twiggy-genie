@@ -201,3 +201,37 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(c.track_order().address, "12 Hill Street, Mumbai")
         self.assertEqual(ask("pay by UPI")[0], "service")
         self.assertEqual(view_cart().payment, "UPI / online")
+
+class SharedTests(unittest.TestCase):
+    setUp = test_commerce.Tests.setUp
+
+    def test_host_review(self):
+        from main import group, PartyAction, fresh, HTTPException
+        code = group(PartyAction(action="create"))["code"]
+        def act(action, **kw):
+            return group(PartyAction(action=action, code=code, **kw))
+        fresh(Profile())
+        uid.set(2)
+        act("join")
+        version = act("add", dish_id="D0001")["version"]
+        with self.assertRaises(HTTPException):
+            act("collect", version=version)
+        self.assertFalse(view_cart().items)
+        uid.set(1)
+        with self.assertRaises(HTTPException):
+            act("collect", version=version-1)
+        act("collect", version=version)
+        self.assertEqual(view_cart().quantities["D0001"], 2)
+        with self.assertRaises(HTTPException):
+            act("collect", version=version)
+
+    def test_meal(self):
+        from agent import plan
+        import commerce as c
+        async def call(tool, **args):
+            return getattr(c, tool)(**args)
+        result = asyncio.run(plan("plan a meal for 2 people under ₹1500", call))
+        self.assertEqual(result[0], "meal", result)
+        self.assertIn("Meal for 2", result[1])
+        self.assertEqual(asyncio.run(plan("add meal", call))[0], "preview")
+        self.assertLessEqual(view_cart().total, 1500)

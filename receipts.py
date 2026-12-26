@@ -4,7 +4,7 @@ import os, asyncio, httpx, re, logging
 from contextlib import closing
 from email.utils import parseaddr
 from html import escape
-from commerce import state, uid, connect, restaurants
+from commerce import pool, psycopg, state, uid, connect, restaurants
 
 
 def key():
@@ -148,7 +148,9 @@ async def worker():
         try:
             with closing(connect()) as c:
                 rows = c.execute(
-                    """SELECT u.id,u.email,j.value FROM users u,json_each(u.state,'$.orders') j
+                    """SELECT u.id,u.email,j.value::text FROM users u CROSS JOIN LATERAL jsonb_each(u.state::jsonb->'orders') j WHERE u.email IS NOT NULL AND j.value->'receipt'->>'email_status'='Queued' LIMIT 12"""
+                    if pool
+                    else """SELECT u.id,u.email,j.value FROM users u,json_each(u.state,'$.orders') j
                  WHERE u.email IS NOT NULL AND json_extract(j.value,'$.receipt.email_status')='Queued' LIMIT 12"""
                 ).fetchall()
             for user, email, raw in rows:
@@ -173,5 +175,5 @@ async def worker():
                         ] = status
                 finally:
                     uid.reset(token)
-        except sqlite3.Error:
+        except (sqlite3.Error, psycopg.Error):
             continue

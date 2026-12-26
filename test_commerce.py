@@ -3,6 +3,10 @@
 import unittest, tempfile, time
 from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
+import os
+os_guard = os.environ.get("DATABASE_URL")
+if os_guard:
+    raise RuntimeError("Unset DATABASE_URL before running local tests")
 import commerce as c
 from main import fresh
 

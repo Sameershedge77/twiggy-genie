@@ -160,6 +160,7 @@ async def plan(text, call):
         p = s["profile"]
         pending = s.get("chat_id")
         warned = (s.get("preview") or {}).get("warned", False)
+        meal = s.pop("meal", None)
         browsing = s.pop("dish_list", False)
         choices = s.get("choices", [])
         chosen_qty = s.get("choice_qty", 1)
@@ -247,6 +248,68 @@ async def plan(text, call):
             return "empty", "Your cart is now empty."
         return await preview()
 
+    if t in (
+        "add meal",
+        "add plan",
+        "add this meal",
+        "meal add karo",
+        "पूरा खाना जोड़ो",
+        "जेवण जोडा",
+    ):
+        if (
+            not meal
+            or meal["until"] < time.time()
+            or meal["profile"] != p
+            or (await call("view_cart")).quantities != meal["cart"]
+        ):
+            return "clarify", "Your bag or plan changed. Ask me to plan a meal again."
+        ids = meal["ids"]
+        added = await call(
+            "add_to_cart",
+            dish_id=ids[0],
+            quantity=meal["n"],
+            meal_extras=ids[1:],
+            max_total=meal["limit"],
+        )
+        if not added.ok:
+            return "blocked", added.error
+        return await preview()
+    if choices and re.search(
+        r"\b(second|first|third|[1-5]|dusra|pehla)\b.*(?:and|aur|फिर).*?(?:dessert|sweet|meetha)",
+        t,
+    ):
+        k = re.search(r"\b(second|first|third|[1-5]|dusra|pehla)\b", t)[1]
+        index = {"second": 2, "first": 1, "third": 3, "dusra": 2, "pehla": 1}.get(
+            k, int(k) if k.isdigit() else 0
+        ) - 1
+        if index >= len(choices):
+            return "clarify", "Which listed number?"
+        cap = context.get("max_price", p["budget"])
+        a = await call(
+            "add_to_cart", dish_id=choices[index], quantity=chosen_qty, max_total=cap
+        )
+        if not a.ok:
+            return "blocked", a.error
+        remaining = cap - a.total
+        found = await call(
+            "search_restaurants",
+            query="dessert",
+            max_price=remaining,
+            diet=context.get("diet"),
+            allergens=context.get("allergens"),
+        )
+        sweets = {}
+        for r in found.restaurants or []:
+            for d in r.dishes:
+                sweets.setdefault(base(d.id), d.id)
+        if not sweets:
+            return await preview()
+        with state(True) as s:
+            s.update(filters={**context, "max_price": cap, "query": "dessert"})
+        kind, msg = shortlist(
+            list(sweets.values())[:4], 1, p.get("language", "en"), "sweet"
+        )
+        return kind, f"Added {base(choices[index])} · ₹{remaining} left.\n" + msg
     if "usual" in t or "reorder" in t:
         with state() as s:
             prev = next(
@@ -302,6 +365,12 @@ async def plan(text, call):
         if len(match) == 1:
             return await add(match[0], chosen_qty, max_total=context.get("max_price"))
         return "clarify", "Which listed restaurant number should I use?"
+    if choices:
+        t = re.sub(
+            r"^(?:add |choose |take )?(first|second|third|[1-5])(?: one| wala)?(?: add karo| please)?$",
+            r"\1",
+            t,
+        )
     if choices and t in (
         "first",
         "second",
@@ -414,6 +483,55 @@ async def plan(text, call):
             excluded.append(a)
     if excluded:
         options["allergens"] = list(set(options.get("allergens", []) + excluded))
+    if re.search(
+        r"plan (?:my |a )?(?:meal|lunch|dinner)|meal plan|main course|(?:meal|lunch|dinner|food) for (?:[0-9]+|one|two|three|four|five|six)\b|(?:\d+|do|teen|two|three|four|दोन|दो|तीन)\s*(?:people|persons|log|लोग|जण|लोक)",
+        t,
+    ):
+        return await meal_plan(t, p, options, call)
+    cheaper = bool(re.search(r"cheaper|less expensive|sasta|sasti|स्वस्त|सस्ता", t))
+    more = bool(
+        re.search(
+            r"more options|other options|alternatives|something else|aur dikhao|और दिखाओ|आणखी",
+            t,
+        )
+    )
+    refine = bool(
+        choices
+        and (
+            cheaper
+            or more
+            or re.search(
+                r"indian|chinese|instead|faster|less spicy|only|under|within|mein|wala|rather|without",
+                t,
+            )
+        )
+    )
+    if refine and not swap:
+        prior = context.copy()
+        for key in ("max_price", "max_eta_minutes", "max_spice"):
+            if key in options and key in prior:
+                options[key] = min(options[key], prior[key])
+        if "allergens" in prior:
+            options["allergens"] = sorted(
+                set(prior["allergens"] + options.get("allergens", []))
+            )
+        if prior.get("diet") == "jain":
+            options["diet"] = "jain"
+        options = {**prior, **options}
+        if cheaper:
+            options["max_price"] = min(
+                options.get("max_price", p["budget"]),
+                dishes[choices[0]]["price"] * chosen_qty - 1,
+            )
+        if "faster" in t:
+            d = dishes[choices[0]]
+            options["max_eta_minutes"] = min(
+                options.get("max_eta_minutes", 9999),
+                d["prep_minutes"] + travel(restaurants[d["restaurant_id"]], p) - 1,
+            )
+        if "max_spice" in options:
+            options.pop("min_spice", None)
+        n = chosen_qty
     if target:
         t = t.replace(phrase, " ").strip()
     t = re.sub(r"[a-z]+", lambda m: correct(m.group()), t)
@@ -438,6 +556,8 @@ async def plan(text, call):
     query = description(t) or next((w for w in terms if w in t), None)
     if query:
         options["query"] = query
+    elif refine:
+        query = options.get("query")
     if re.search(r"\b(non[ -]?veg|non[ -]?vegetarian)\b", t) and p["diet"] != "nonveg":
         return (
             "blocked",
@@ -469,6 +589,7 @@ async def plan(text, call):
     )
     if (
         broad
+        and not refine
         and not target
         and not swap
         and t not in ("something nice", "anything", "something")
@@ -525,7 +646,7 @@ async def plan(text, call):
     ):
         return (
             "clarify",
-            "I didn’t catch that. Try “show my bag”, “change address”, “track order” or describe a meal.",
+            "What would you like to eat? Tell me a dish, cuisine, spice level or budget.",
         )
     with state(True) as s:
         s.update(filters=options, choices=[])
@@ -540,9 +661,21 @@ async def plan(text, call):
         for r in result.restaurants
         if not target or target["id"] == r.id
         for d in r.dishes
-        if d.id != old and d.price * n <= cap
+        if d.id != old and d.price * n <= cap and not (more and d.id in choices)
     ]
     if not candidates:
+        if refine:
+            with state(True) as s:
+                s.update(
+                    choices=choices,
+                    filters=context,
+                    choice_qty=chosen_qty,
+                    dish_list=browsing,
+                )
+            return (
+                "clarify",
+                "No further matches with those limits. Your previous choices are still available.",
+            )
         if target:
             return (
                 "blocked",
@@ -602,7 +735,7 @@ async def plan(text, call):
             pair[0].price,
         )
     )
-    if "cheap" in t:
+    if cheaper or "cheap" in t:
         candidates.sort(key=lambda pair: pair[0].price)
     if (
         not swap
@@ -628,7 +761,7 @@ async def plan(text, call):
                 candidates,
                 key=lambda pair: (
                     ranked.get(base(pair[0].id).lower(), 99),
-                    pair[0].price if "cheap" in t else pair[0].eta_minutes,
+                    pair[0].price if cheaper or "cheap" in t else pair[0].eta_minutes,
                     -pair[0].rating,
                 ),
             ):
@@ -1050,3 +1183,117 @@ def service_request(raw, t):
         if not s["cart"] and re.search("delivered order|previous order", t):
             return done(locked)
     return None
+
+
+def course(name):
+    if name in (
+        "Peanut Chikki",
+        "Chocolate Brownie",
+        "Gulab Jamun",
+        "Rasmalai",
+        "Fruit Custard",
+    ):
+        return "dessert"
+    if name in (
+        "Pani Puri",
+        "Vada Pav",
+        "Medu Vada",
+        "Dabeli",
+        "Bhel Puri",
+        "Sprouts Chaat",
+        "Fish Fry",
+        "Chilli Paneer",
+        "Veg Manchurian",
+        "Paneer Tikka Salad",
+    ):
+        return "starter"
+    return "main"
+
+
+async def meal_plan(text, p, options, call):
+    """One main per diner. Optional courses are only offered when the whole bag fits."""
+    match = re.search(
+        r"\b(\d+|one|two|three|four|five|six|do|teen|char|ek|दो|तीन|दोन)\s*(?:people|persons?|diners?|friends|log|लोग|जण|लोक)",
+        text,
+    ) or re.search(
+        r"\bfor (\d+|one|two|three|four|five|six)\b(?!\s*(?:min|rs|rupee))", text
+    )
+    token = match[1] if match else "1"
+    n = (
+        int(token)
+        if token.isdigit()
+        else {**numbers, "six": 6, "teen": 3, "char": 4, "दो": 2, "तीन": 3, "दोन": 2}[
+            token
+        ]
+    )
+    if not 1 <= n <= 12:
+        return "clarify", "How many people? I can plan for 1–12."
+    limit = options.get("max_price", p["budget"])
+    existing = await call("view_cart")
+    available = (limit - existing.total) // n
+    if available <= 0:
+        return (
+            "blocked",
+            "Your bag already uses this budget. Remove an item or raise the limit.",
+        )
+    options = {**options, "max_price": available}
+    if re.search(r"non[ -]?veg", text) and p["diet"] != "nonveg":
+        return "blocked", "That meal conflicts with your diet."
+    result = await call("search_restaurants", **options)
+    pools = {"main": [], "dessert": [], "starter": []}
+    for r in result.restaurants or []:
+        for d in r.dishes:
+            kind = course(base(d.id))
+            if (
+                kind == "main"
+                and "nonveg" in text.replace(" ", "")
+                and d.veg_type != "nonveg"
+            ):
+                continue
+            pools[kind].append(d)
+    for choices in pools.values():
+        choices.sort(key=lambda d: (d.price, -d.rating, d.eta_minutes))
+    required = ["main"]
+    if re.search("starter|appetizer", text):
+        required.insert(0, "starter")
+    if re.search("dessert|sweet|meetha|मीठा|गोड", text):
+        required.append("dessert")
+    cost = lambda kinds: sum(pools[k][0].price for k in kinds)
+    if any(not pools[k] for k in required) or cost(required) > available:
+        return (
+            "blocked",
+            f"I can’t fit the requested courses for {n} within ₹{limit} including your bag. Try fewer courses or a larger budget.",
+        )
+    if len(required) == 1:
+        for k in ("dessert", "starter"):
+            if pools[k] and cost(required + [k]) <= available:
+                required.append(k)
+    spare = available - cost(required)
+    selected = []
+    for k in required:
+        low = pools[k][0].price
+        pick = max(
+            (d for d in pools[k] if d.price <= low + spare),
+            key=lambda d: (d.rating, -d.eta_minutes, -d.price),
+        )
+        spare -= pick.price - low
+        selected.append(pick)
+    total = sum(d.price * n for d in selected)
+    with state(True) as s:
+        s["meal"] = {
+            "ids": [d.id for d in selected],
+            "n": n,
+            "limit": limit,
+            "cart": existing.quantities,
+            "profile": p,
+            "until": time.time() + 300,
+        }
+    return (
+        "meal",
+        f"Meal for {n} · ₹{limit} budget\n"
+        + "\n".join(
+            f"{n} × {d.name} · ₹{d.price*n} · {restaurants[d.restaurant_id]['name']}"
+            for d in selected
+        )
+        + f"\nMeal ₹{total} · ₹{total//n} per person\nBag after adding ₹{existing.total+total} · ₹{limit-existing.total-total} left\nSay ‘add meal’ to review before ordering.",
+    )

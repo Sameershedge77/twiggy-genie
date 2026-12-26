@@ -17,17 +17,80 @@ uid = ContextVar("user")
 db = os.getenv("DB_PATH", "twiggy.db")
 
 
+import psycopg
+from psycopg_pool import ConnectionPool
+
+url = os.getenv("DATABASE_URL", "").strip()
+pool = (
+    ConnectionPool(
+        url,
+        min_size=1,
+        max_size=6,
+        timeout=10,
+        kwargs={"prepare_threshold": None, "connect_timeout": 8},
+        check=ConnectionPool.check_connection,
+    )
+    if url
+    else None
+)
+lock_suffix = " FOR UPDATE" if pool else ""
+
+
+class PgSession:
+    """Keep caller-managed transaction boundaries and portable parameter markers."""
+
+    def __init__(self):
+        self.conn = pool.getconn()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, typ, *args):
+        if typ:
+            self.conn.rollback()
+        else:
+            self.conn.commit()
+
+    def close(self):
+        try:
+            self.conn.rollback()
+        finally:
+            pool.putconn(self.conn)
+
+    def execute(self, sql, args=()):
+        return self.conn.execute(sql.replace("?", "%s"), args)
+
+
 def connect():
-    return sqlite3.connect(db, timeout=10)
+    return PgSession() if pool else sqlite3.connect(db, timeout=10)
 
 
-with connect() as con:
-    con.executescript("""
- PRAGMA journal_mode=WAL;
- CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,password TEXT,state TEXT);
- CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,user INTEGER REFERENCES users,expires REAL);
- """)
-con.close()
+def begin(c):
+    if not pool:
+        c.execute("BEGIN IMMEDIATE")
+
+
+def schema():
+    c = connect()
+    try:
+        if not pool:
+            c.execute("PRAGMA journal_mode=WAL")
+        with c:
+            pk = "BIGSERIAL PRIMARY KEY" if pool else "INTEGER PRIMARY KEY"
+            c.execute(
+                f"CREATE TABLE IF NOT EXISTS users(id {pk},email TEXT UNIQUE,password TEXT,state TEXT NOT NULL)"
+            )
+            c.execute(
+                'CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,"user" BIGINT REFERENCES users(id),expires DOUBLE PRECISION)'
+            )
+            c.execute(
+                "CREATE TABLE IF NOT EXISTS parties(code TEXT PRIMARY KEY,host BIGINT NOT NULL REFERENCES users(id),payload TEXT NOT NULL,expires DOUBLE PRECISION NOT NULL)"
+            )
+    finally:
+        c.close()
+
+
+schema()
 
 
 @contextmanager
@@ -36,10 +99,12 @@ def state(write=False):
     try:
         with c:
             if write:
-                c.execute("BEGIN IMMEDIATE")
+                begin(c)
             s = json.loads(
                 c.execute(
-                    "SELECT state FROM users WHERE id=?", (uid.get(),)
+                    "SELECT state FROM users WHERE id=?"
+                    + (lock_suffix if write else ""),
+                    (uid.get(),),
                 ).fetchone()[0]
             )
             yield s
@@ -262,7 +327,10 @@ def search_restaurants(
     """Open restaurants in profile city with matching dishes. Price per dish, rating of restaurant. Allergens are additional exclusions."""
     args = locals()
     with state() as s:
-        return find(s["profile"], **args)
+        try:
+            return find(s["profile"], **args)
+        except ValueError:
+            return fail("Unknown allergen. Check your exclusions.")
 
 
 @mcp.tool()
@@ -318,6 +386,7 @@ def add_to_cart(
     mode: Literal["add", "set"] = "add",
     replace_dish_id: str | None = None,
     max_total: int | None = None,
+    meal_extras: list[str] | None = None,
 ) -> Result:
     """Add servings, set absolute quantity (zero removes), or atomically replace one line. Above-budget drafts require separate approval at checkout."""
     with state(True) as s:
@@ -341,6 +410,19 @@ def add_to_cart(
             draft[dish_id] = n
         else:
             draft.pop(dish_id, None)
+        if meal_extras:
+            if len(meal_extras) > 2 or mode != "add" or replace_dish_id or quantity < 1:
+                return fail("Invalid meal.")
+            for i in meal_extras:
+                if (
+                    i not in dishes
+                    or restaurants[dishes[i]["restaurant_id"]]["city"]
+                    != s["profile"]["city"]
+                ):
+                    return fail("Meal unavailable.")
+                draft[i] = draft.get(i, 0) + quantity
+                if draft[i] > 99:
+                    return fail("Maximum 99 per dish.")
         result = cart({**s, "cart": draft})
         if result.ok and max_total is not None and result.total > max_total:
             return fail(

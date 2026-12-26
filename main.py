@@ -5,7 +5,8 @@ from fastapi.responses import StreamingResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from commerce import (
-    db,
+    pool,
+    psycopg,
     connect,
     uid,
     state,
@@ -61,7 +62,7 @@ async def auth(request: Request, next):
         kind, _, token = request.headers.get("authorization", "").partition(" ")
         with closing(connect()) as c:
             row = c.execute(
-                "SELECT user FROM sessions WHERE hash=? AND expires>?",
+                'SELECT "user" FROM sessions WHERE hash=? AND expires>?',
                 (digest(token), time.time()),
             ).fetchone()
         if kind.lower() != "bearer" or not row:
@@ -92,14 +93,14 @@ def create(p, email=None, password=None):
     with closing(connect()) as c, c:
         try:
             user = c.execute(
-                "INSERT INTO users(email,password,state) VALUES(?,?,?)",
+                "INSERT INTO users(email,password,state) VALUES(?,?,?) RETURNING id",
                 (
                     email,
                     password,
                     json.dumps(dict(profile=p.model_dump(), cart={}, orders={})),
                 ),
-            ).lastrowid
-        except sqlite3.IntegrityError:
+            ).fetchone()[0]
+        except (sqlite3.IntegrityError, psycopg.IntegrityError):
             raise HTTPException(409, "Email already registered.")
         return session(c, user)
 
@@ -267,12 +268,20 @@ async def chat(body: Chat):
                         language = s["profile"].get("language", "en")
                     kind, message = await plan(body.text, call)
                     message = localized(kind, message, language)
+                    cards = []
+                    if kind == "choices":
+                        with state() as current:
+                            for i in current.get("choices", []):
+                                d = dishes[i]
+                                r = restaurants[d["restaurant_id"]]
+                                cards.append(dict(name=d["name"], price=d["price"],
+                                    kitchen=r["name"], rating=d["rating"], allergens=d["allergens"],
+                                    qty=current.get("choice_qty", 1),
+                                    eta=d["prep_minutes"] + travel(r, current["profile"])))
                 for word in re.findall(r"\S+\s*", message):
                     await q.put(dict(delta=word))
                     await asyncio.sleep(0.012)
-                with state() as current:
-                    count = len(current.get("choices", [])) if kind == "choices" else 0
-                await q.put(dict(done=kind, count=count))
+                await q.put(dict(done=kind, count=len(cards), cards=cards))
             except Exception:
                 import logging
 
@@ -296,6 +305,171 @@ async def chat(body: Chat):
     return StreamingResponse(
         stream(), media_type="application/x-ndjson", headers={"X-Accel-Buffering": "no"}
     )
+
+
+from commerce import begin, lock_suffix, cart, restaurants, travel
+
+
+class PartyAction(BaseModel):
+    action: Literal["create", "join", "view", "add", "remove", "collect", "close"] = (
+        "view"
+    )
+    code: str = Field(default="", max_length=64)
+    dish_id: str = Field(default="", max_length=20)
+    name: str = Field(default="", max_length=24)
+    version: int = -1
+
+
+@app.post("/api/group")
+def group(req: PartyAction):
+    """Only invite holders see the shared lines. Private carts and profiles never leave the server."""
+    me = uid.get()
+    key = str(me)
+    code = req.code
+    with closing(connect()) as c, c:
+        begin(c)
+
+        def load_user(user):
+            return json.loads(
+                c.execute(
+                    "SELECT state FROM users WHERE id=?" + lock_suffix, (user,)
+                ).fetchone()[0]
+            )
+
+        if req.action == "create":
+            code = secrets.token_urlsafe(24)
+            host = me
+            data = {"members": {}, "version": 0, "closed": False}
+            c.execute("DELETE FROM parties WHERE expires<?", (time.time(),))
+            c.execute(
+                "INSERT INTO parties VALUES(?,?,?,?)",
+                (digest(code), me, json.dumps(data), time.time() + 7200),
+            )
+        else:
+            row = c.execute(
+                "SELECT host,payload FROM parties WHERE code=? AND expires>?"
+                + lock_suffix,
+                (digest(code), time.time()),
+            ).fetchone()
+            if not row:
+                raise HTTPException(404, "Invite expired or invalid.")
+            host, raw = row
+            data = json.loads(raw)
+        members = data["members"]
+        if data["closed"] and req.action != "view":
+            raise HTTPException(409, "Group closed.")
+        if req.action in ("create", "join") and key not in members:
+            if len(members) >= 12:
+                raise HTTPException(409, "Group full.")
+            members[key] = {
+                "name": req.name.strip()
+                or ("Host" if me == host else f"Guest {len(members)}"),
+                "items": {},
+            }
+        if key not in members:
+            raise HTTPException(403, "Join the group first.")
+        if req.action in ("collect", "close"):
+            if me != host:
+                raise HTTPException(403, "Only the host can finish the group.")
+            if req.version != data["version"]:
+                raise HTTPException(409, "Group changed. Review the latest total.")
+        people = {str(u): load_user(u) for u in sorted(map(int, members))}
+        owner = people[str(host)]
+        p = owner["profile"]
+
+        def safe(i, k):
+            d = dishes[i]
+            r = restaurants[d["restaurant_id"]]
+            return (
+                r["is_open"]
+                and r["city"] == p["city"]
+                and all(
+                    allowed(d, x["diet"], x["allergens"])
+                    for x in (p, people[k]["profile"])
+                )
+            )
+
+        def item(i):
+            d = dishes[i]
+            return dict(
+                id=i,
+                name=d["name"],
+                price=d["price"],
+                kitchen=restaurants[d["restaurant_id"]]["name"],
+                allergens=d["allergens"],
+            )
+
+        if req.action in ("add", "remove"):
+            bag = members[key]["items"]
+            i = req.dish_id
+            if i not in dishes or (req.action == "add" and not safe(i, key)):
+                raise HTTPException(409, "Dish unavailable for this group.")
+            n = bag.get(i, 0) + (1 if req.action == "add" else -1)
+            if not 0 <= n <= 20:
+                raise HTTPException(409, "Check the portion count.")
+            if n:
+                bag[i] = n
+            else:
+                bag.pop(i, None)
+        lines = []
+        draft = owner["cart"].copy()
+        for k, person in members.items():
+            items = []
+            for i, n in person["items"].items():
+                ok = safe(i, k)
+                draft[i] = draft.get(i, 0) + n
+                if req.action == "collect" and (not ok or draft[i] > 99):
+                    raise HTTPException(
+                        409,
+                        "A dish no longer qualifies. Remove it or reduce the quantity.",
+                    )
+                items.append(dict(**item(i), qty=n, available=ok))
+            lines.append(
+                dict(
+                    name=person["name"],
+                    mine=k == key,
+                    host=k == str(host),
+                    items=items,
+                    subtotal=sum(x["price"] * x["qty"] for x in items),
+                )
+            )
+        total = sum(x["subtotal"] for x in lines)
+        if req.action == "collect":
+            result = cart({**owner, "cart": draft})
+            if not total or not result.ok:
+                raise HTTPException(409, result.error or "Choose a dish first.")
+            owner.update(cart=draft, chat_id=None, preview=None, choices=[])
+            owner.pop("delivery_edit", None)
+            c.execute("UPDATE users SET state=? WHERE id=?", (json.dumps(owner), host))
+        if req.action in ("close", "collect"):
+            data["closed"] = True
+        if req.action != "view":
+            data["version"] += 1
+            c.execute(
+                "UPDATE parties SET payload=? WHERE code=?",
+                (json.dumps(data), digest(code)),
+            )
+        return dict(
+            code=code,
+            version=data["version"],
+            city=p["city"],
+            host=host == me,
+            closed=data["closed"],
+            members=lines,
+            total=total,
+            menu=(
+                [item(i) for i in dishes if safe(i, key)]
+                if req.action in ("create", "join")
+                else []
+            ),
+        )
+
+
+@app.get("/health")
+def health():
+    with closing(connect()) as c:
+        c.execute("SELECT 1").fetchone()
+    return {"storage": "postgresql" if pool else "sqlite"}
 
 
 @app.get("/")

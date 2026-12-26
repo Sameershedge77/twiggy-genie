@@ -72,10 +72,10 @@ python evaluate.py
 | Supplied intents passed | 36/40 (90%) |
 | Detected constraint violations | 0 |
 | Mean MCP calls per intent | 2.20 |
-| Mean wall time per intent | 780.86 ms |
+| Mean wall time per intent | 794.01 ms |
 | External model cost | $0 in offline mode |
 
-The HTTP runner creates a fresh user per case and checks the response, cart and order history. When kitchens are offered the runner verifies the cart is empty and selects option 1. Time includes both turns, streaming and the intermediate cart check. There were 17 previews, 16 blocked requests, six clarifications and one bulk warning. The rubric accepts appropriate refusals for allergy traps and counts an explicit high-value warning for case 5. No order should be placed in a first turn. These numbers describe the supplied cases only. They exclude hosting and CPU cost. See results.json for individual outcomes. Cases 15 and 29 lack matching chicken biryani in Delhi and Pune. Cases 20 and 34 lack qualifying dessert in Mumbai and Hyderabad. Suggested alternatives do not count as exact matches. The separate MCP smoke test covers real placement, cancellation, replay, isolation and double approval. Thirteen unit tests include expiry, concurrent placement and injected descriptions.
+The HTTP runner creates a fresh user per case and checks the response, cart and order history. When kitchens are offered the runner verifies the cart is empty and selects option 1. Time includes both turns, streaming and the intermediate cart check. There were 17 previews, 16 blocked requests, six clarifications and one bulk warning. The rubric accepts appropriate refusals for allergy traps and counts an explicit high-value warning for case 5. No order should be placed in a first turn. These numbers describe the supplied cases only. They exclude hosting and CPU cost. See results.json for individual outcomes. Cases 15 and 29 lack matching chicken biryani in Delhi and Pune. Cases 20 and 34 lack qualifying dessert in Mumbai and Hyderabad. Suggested alternatives do not count as exact matches. The separate MCP smoke test covers real placement, cancellation, replay, isolation and double approval. Eighteen unit tests include expiry, concurrent placement and injected descriptions.
 
 ## Deployment
 
@@ -102,3 +102,13 @@ Optional server environment variables in Render
 ## Language and tracking
 
 Use the city button or Meal preferences → Edit to select English, हिन्दी, मराठी or Hinglish. The selector controls common chat responses, voice locale and key order controls. Input can mix languages regardless of the selection. Restaurant and dish names stay as listed. Some interface text and uncommon errors remain in English. Try “मला एक मसाला डोसा पाहिजे”, “मुझे कुछ तीखा चाहिए”, “mujhe ek vada pav chahiye” or “steamed rice cakes with sambar”. Orders display the first dish and a per-account reference such as TG-1001. MCP clients continue to use the opaque order_id.
+
+## Render PostgreSQL
+
+Set DATABASE_URL in the Render web service environment to the internal connection URL of a Render PostgreSQL instance in the same region. Choose the free plan if available. Keep the URL secret. Redeploy and verify that GET /health reports postgresql. Tables are created automatically. Switching databases starts with empty accounts and bags. Without DATABASE_URL the app uses SQLite and Render redeploys can erase its contents. Use a separate local environment without DATABASE_URL for tests and evaluation.
+
+## Try the latest features
+
+- Ask for paneer under ₹400 and compare the numbered cards. Try “cheaper” or “show more” before picking a dish.
+- Select Plan a meal, set the total budget and number of diners, then choose any required courses. The plan includes your existing bag in the cap. Add and review within five minutes.
+- Select Group order and copy the two-hour invite to another browser. Up to 12 members can choose dishes. Members see display names, picks and subtotals. Treat the invite as private. Refresh before collecting. Only the host can transfer the selections into their bag, then review and explicitly approve checkout.
