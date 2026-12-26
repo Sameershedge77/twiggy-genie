@@ -1,7 +1,7 @@
 """Conversational planner. Only an exact affirmative can enter checkout."""
 
 import re, datetime, os, httpx
-from commerce import mcp, state, restaurants, dishes, Result
+from commerce import travel, mcp, state, restaurants, dishes, Result
 from pydantic import BaseModel, Field
 from typing import Literal
 from languages import normalize_request, description
@@ -9,6 +9,13 @@ from difflib import SequenceMatcher, get_close_matches
 
 
 class Slots(BaseModel):
+    suggestions: list[str] = Field(
+        default_factory=list,
+        max_length=6,
+        description="Rank distinct matching base dish names from the menu.",
+    )
+    tone: Literal["spicy", "sweet", "light", "general"] = "general"
+
     query: str = Field(max_length=60)
     max_price: int | None = None
     max_eta_minutes: int | None = None
@@ -45,13 +52,13 @@ async def interpret(text):
                     "messages": [
                         {
                             "role": "system",
-                            "content": "Correct misspelled dish names and interpret Hindi, English and Hinglish. For ambiguous requests use an empty query. Infer the Indian menu dish from its description, even without the name. Use the nearest matching canonical dish or a short food keyword. For example steamed rice cakes means idli, lentil crepe with potato means masala dosa. Menu: "
+                            "content": "Correct misspelled dish names and interpret Marathi, Hindi, English and Hinglish. For ambiguous requests use an empty query. Infer the Indian menu dish from its description, even without the name. Use the nearest matching canonical dish or a short food keyword. For example steamed rice cakes means idli, lentil crepe with potato means masala dosa. Menu: "
                             + ", ".join(
                                 sorted(
                                     {d["name"].split(" (")[0] for d in dishes.values()}
                                 )
                             )
-                            + ". Translate the food request into search filters. Query is a short English dish or cuisine substring. Allergens are exclusions. Never relax constraints.",
+                            + ". Translate the food request into search filters. Query is a short English dish or cuisine substring. Allergens are exclusions. Never relax constraints. For a broad craving set tone and suggest varied menu items. For teekha use empty query and min_spice 4. For meetha use dessert. Never invent a price, restriction or diet.",
                         },
                         {"role": "user", "content": text},
                     ],
@@ -139,6 +146,7 @@ async def plan(text, call):
         p = s["profile"]
         pending = s.get("chat_id")
         warned = (s.get("preview") or {}).get("warned", False)
+        browsing = s.pop("dish_list", False)
         choices = s.get("choices", [])
         chosen_qty = s.get("choice_qty", 1)
         s["choices"] = []
@@ -235,6 +243,39 @@ async def plan(text, call):
             return "clarify", "No previous meals yet. What would you like?"
         i = next(iter(prev["receipt"]["quantities"]))
         return await add(i, prev["receipt"]["quantities"][i])
+    lang = p.get("language", "en")
+    if lang == "en" and re.search(
+        r"\b(mujhe|naam|khana|batao|teekha|meetha|chahiye)\b", text.lower()
+    ):
+        lang = "hinglish"
+    if choices:
+        if re.search(
+            r"naam|names?|which dishes|what dishes|list again|repeat|फिर से|नाव|नाम|पुन्हा|bata|dikhao",
+            t,
+        ):
+            return shortlist(choices, chosen_qty, lang, names=True)
+        t = re.sub(
+            r"^(?:option |number |no\.? |i want |mujhe )?(\d)(?: wala| please| de do| add karo)?$",
+            r"\1",
+            t,
+        )
+        if browsing:
+            match = [
+                i
+                for i in choices
+                if t in (dishes[i]["name"].lower(), base(i).lower())
+                or t
+                in (
+                    "add " + base(i).lower(),
+                    base(i).lower() + " please",
+                    base(i).lower() + " de do",
+                    "mujhe " + base(i).lower() + " chahiye",
+                )
+            ]
+            if len(match) == 1:
+                return await add(
+                    match[0], chosen_qty, max_total=context.get("max_price")
+                )
     target, phrase = kitchen(t)
     if (
         choices
@@ -401,29 +442,48 @@ async def plan(text, call):
             "blocked",
             "I can’t verify that option on this menu. What else would you like?",
         )
+    parsed = None
+    broad = query in (
+        None,
+        "dessert",
+        "desserts",
+        "healthy",
+        "street food",
+        "south indian",
+        "north indian",
+        "chinese",
+    )
     if (
-        not query
+        broad
         and not target
         and not swap
-        and os.getenv("GROQ_API_KEY")
         and t not in ("something nice", "anything", "something")
     ):
-        parsed = await interpret(t)
-        if parsed and parsed.get("query"):
-            query = parsed["query"].strip().lower()
-            if query:
-                options["query"] = query
-            options["allergens"] = list(
-                set(options.get("allergens", []) + parsed.get("allergens", []))
+        parsed = await interpret(text)
+        if parsed:
+            guess = parsed["query"].strip().lower()
+            if (
+                not query
+                and "min_spice" not in options
+                and guess
+                and any(guess in name for name in terms)
+            ):
+                query = options["query"] = guess
+            options["allergens"] = sorted(
+                set(options.get("allergens", [])) | set(parsed.get("allergens", []))
             )
             for key in ("max_price", "max_eta_minutes", "max_spice"):
-                if parsed.get(key) != None:
-                    options[key] = min(options.get(key, parsed[key]), parsed[key])
-            options["min_spice"] = max(
-                options.get("min_spice", 1), parsed.get("min_spice", 1)
-            )
+                value = parsed.get(key)
+                if value is not None and (key != "max_spice" or value < 5):
+                    options[key] = min(options.get(key, value), value)
+            if parsed.get("min_spice", 1) > 1:
+                options["min_spice"] = max(
+                    options.get("min_spice", 1), parsed["min_spice"]
+                )
             if parsed.get("diet"):
                 options.setdefault("diet", parsed["diet"])
+            if not options["allergens"]:
+                options.pop("allergens")
     if (
         not options
         and not target
@@ -432,13 +492,7 @@ async def plan(text, call):
             "surprise|breakfast|lunch|dinner|snack|recommend|usual|kuch acha", t
         )
     ):
-        slots = None if os.getenv("GROQ_API_KEY") else await interpret(t)
-        if not slots or not slots["query"]:
-            return (
-                "clarify",
-                "What sounds good — something spicy, a light meal or dessert?",
-            )
-        options = slots
+        return "clarify", "What sounds good — something spicy, a light meal or dessert?"
     with state(True) as s:
         s.update(filters=options, choices=[])
     result = await call("search_restaurants", **options)
@@ -521,6 +575,31 @@ async def plan(text, call):
         and not target
         and not re.search(r"surprise me|you choose|pick for me", t)
     ):
+        if broad:
+            tone = (
+                "sweet"
+                if query in ("dessert", "desserts")
+                else (
+                    "spicy"
+                    if options.get("min_spice", 1) >= 4
+                    else "light" if mood else (parsed or {}).get("tone", "general")
+                )
+            )
+            ranked = {
+                name.lower(): i
+                for i, name in enumerate((parsed or {}).get("suggestions", []))
+            }
+            unique = {}
+            for d, r in sorted(
+                candidates,
+                key=lambda pair: (
+                    ranked.get(base(pair[0].id).lower(), 99),
+                    pair[0].price if "cheap" in t else pair[0].eta_minutes,
+                    -pair[0].rating,
+                ),
+            ):
+                unique.setdefault(base(d.id), d.id)
+            return shortlist(list(unique.values())[:5], n, lang, tone)
         nearby = {}
         for d, r in sorted(
             candidates,
@@ -561,3 +640,75 @@ async def plan(text, call):
             + "\nWhich number would you like?",
         )
     return await add(candidates[0][0].id, n, old, max_total=options.get("max_price"))
+
+
+def base(i):
+    return dishes[i]["name"].split(" (")[0]
+
+
+def shortlist(ids, n, lang, tone="general", names=False):
+    """Bind every visible number to the exact offer, including after a recap."""
+    idx = {"en": 0, "hi": 1, "mr": 2, "hinglish": 3}[lang]
+    intro = {
+        "spicy": (
+            "In the mood for heat? Try these spicy picks.",
+            "तीखा खाने का मन है? ये देखिए।",
+            "तिखट खायचंय? हे पर्याय बघा.",
+            "Teekha khane ka mann hai? Ye try karo!",
+        ),
+        "sweet": (
+            "Something sweet? Here are a few desserts.",
+            "कुछ मीठा हो जाए?",
+            "काहीतरी गोड खाऊया?",
+            "Kuch meetha ho jaaye?",
+        ),
+        "general": (
+            "Here’s what you could try.",
+            "ये विकल्प कैसे लगेंगे?",
+            "हे पदार्थ कसे वाटतात?",
+            "Inmein se kya pasand aayega?",
+        ),
+        "light": (
+            "For a lighter meal, try these.",
+            "हल्के खाने के लिए ये देखिए।",
+            "हलका आहार हवा असेल तर हे बघा.",
+            "Kuch halka chahiye? Ye dekho.",
+        ),
+    }
+    lines = [
+        (
+            (
+                "Just the dish names",
+                "व्यंजनों के नाम",
+                "पदार्थांची नावं",
+                "Haan, ye rahe dishes ke naam",
+            )[idx]
+            if names
+            else intro[tone][idx]
+        )
+    ]
+    with state() as s:
+        delivery = s["profile"]
+    for k, i in enumerate(ids, 1):
+        d = dishes[i]
+        line = f"{k}. {base(i) if names else d['name']}"
+        if not names:
+            r = restaurants[d["restaurant_id"]]
+            eta = d["prep_minutes"] + travel(r, delivery)
+            line += (
+                f" · {str(n)+' × ' if n>1 else ''}₹{d['price']}"
+                + (f" · 🌶 {d['spice_level']}/5" if tone == "spicy" else "")
+                + f"\n{r['name']} · {eta} min"
+            )
+        lines.append(line)
+    lines.append(
+        (
+            "Which dish? Say its name or tap a number for a preview.",
+            "किसका ऑर्डर देखें? नाम या नंबर बताइए।",
+            "काय घेणार? नाव किंवा क्रमांक सांगा.",
+            "Kya loge? Preview ke liye naam ya number batao.",
+        )[idx]
+    )
+    with state(True) as s:
+        s.update(choices=ids, choice_qty=n, dish_list=True)
+    return "choices", "\n".join(lines)

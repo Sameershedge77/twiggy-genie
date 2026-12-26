@@ -72,7 +72,7 @@ python evaluate.py
 | Supplied intents passed | 36/40 (90%) |
 | Detected constraint violations | 0 |
 | Mean MCP calls per intent | 2.20 |
-| Mean wall time per intent | 891.23 ms |
+| Mean wall time per intent | 780.86 ms |
 | External model cost | $0 in offline mode |
 
 The HTTP runner creates a fresh user per case and checks the response, cart and order history. When kitchens are offered the runner verifies the cart is empty and selects option 1. Time includes both turns, streaming and the intermediate cart check. There were 17 previews, 16 blocked requests, six clarifications and one bulk warning. The rubric accepts appropriate refusals for allergy traps and counts an explicit high-value warning for case 5. No order should be placed in a first turn. These numbers describe the supplied cases only. They exclude hosting and CPU cost. See results.json for individual outcomes. Cases 15 and 29 lack matching chicken biryani in Delhi and Pune. Cases 20 and 34 lack qualifying dessert in Mumbai and Hyderabad. Suggested alternatives do not count as exact matches. The separate MCP smoke test covers real placement, cancellation, replay, isolation and double approval. Thirteen unit tests include expiry, concurrent placement and injected descriptions.
@@ -95,7 +95,7 @@ Try “one kadai panner” in Bengaluru. Choose a kitchen by number or reply “
 
 Optional server environment variables in Render
 
-- GROQ_API_KEY enables Groq for requests the local dish and restaurant matcher cannot resolve. GROQ_MODEL defaults to openai/gpt-oss-20b. The model receives the unmatched chat text and can only propose search filters. Keep sensitive data out of chat.
+- GROQ_API_KEY enables Groq for broad cravings and indirect food descriptions. GROQ_MODEL defaults to openai/gpt-oss-20b. The model receives the request text and can propose search filters, a response theme and ranked dish names. Only catalogue matches are shown. Ask for dish names to recap the same numbered choices. Keep sensitive data out of chat.
 - SENDGRID_API_KEY (Mail Send permission) and MAIL_FROM enable transactional receipts for accounts with an email. Set MAIL_FROM to the address verified in SendGrid. The display name is Twiggy Genie. Use SENDGRID_SANDBOX=true for validation only. Remove it or set false for actual sending. Guest orders skip email. This demo does not verify mailbox ownership, so use test accounts you control. Email accepted means the provider accepted the request. Delivery is not guaranteed.
 - Test provider calls use mocks. Free hosting uses ephemeral storage. Saved carts, registered accounts and pending receipts only last for the life of the database.
 

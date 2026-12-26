@@ -5,8 +5,8 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1961.4,
-    "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Sweet Corner 85 · ★ 4.6\n1 × Mysore Masala Dosa (Regular) · ₹272 · 17 min\n2. Dosa Co 25 · ★ 3.6\n1 × Kadai Paneer (Regular) · ₹272 · 22 min\n3. Dosa Junction 97 · ★ 3.8\n1 × Chole Bhature (Special) · ₹286 · 21 min\n4. Tadka Cafe 73 · ★ 4.6\n1 × Kadai Paneer (Regular) · ₹272 · 22 min\n5. Royal Co 19 · ★ 4.4\n1 × Veg Manchurian (Large) · ₹286 · 26 min\nWhich kitchen? Tap a number or type its name.1 × Mysore Masala Dosa (Regular) from Sweet Corner 85\nCash on delivery · Simulated payment\n₹272 · 17 min · City centre, Bengaluru.\nPlace this order? Say yes to confirm."
+    "ms": 1563.0,
+    "response": "In the mood for heat? Try these spicy picks.\n1. Mysore Masala Dosa (Regular) · ₹272 · 🌶 4/5\nSweet Corner 85 · 17 min\n2. Chole Bhature (Special) · ₹286 · 🌶 4/5\nDosa Junction 97 · 21 min\n3. Kadai Paneer (Regular) · ₹272 · 🌶 4/5\nTadka Cafe 73 · 22 min\n4. Veg Manchurian (Large) · ₹286 · 🌶 4/5\nRoyal Co 19 · 26 min\nWhich dish? Say its name or tap a number for a preview.1 × Mysore Masala Dosa (Regular) from Sweet Corner 85\nCash on delivery · Simulated payment\n₹272 · 17 min · City centre, Bengaluru.\nPlace this order? Say yes to confirm."
   },
   {
     "id": 2,
@@ -14,8 +14,8 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1773.7,
-    "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Dragon Point 62 · ★ 3.4\n1 × Quinoa Salad (Special) · ₹405 · 16 min\n2. Tadka Co 86 · ★ 3.2\n1 × Sprouts Chaat · ₹322 · 18 min\n3. Urban Darbar 110 · ★ 3.8\n1 × Millet Khichdi (Large) · ₹338 · 20 min\n4. Urban Kitchen 14 · ★ 3.4\n1 × Millet Khichdi (Large) · ₹218 · 23 min\n5. Desi Kitchen 74 · ★ 4.6\n1 × Rava Upma (Combo) · ₹409 · 22 min\nWhich kitchen? Tap a number or type its name.1 × Quinoa Salad (Special) from Dragon Point 62\nCash on delivery · Simulated payment\n₹405 · 16 min · City centre, Mumbai.\nPlace this order? Say yes to confirm."
+    "ms": 1449.2,
+    "response": "For a lighter meal, try these.\n1. Quinoa Salad (Special) · ₹405\nDragon Point 62 · 16 min\n2. Sprouts Chaat (Special) · ₹270\nDragon Point 62 · 16 min\n3. Millet Khichdi · ₹405\nDragon Point 62 · 19 min\n4. Rava Upma (Combo) · ₹409\nDesi Kitchen 74 · 22 min\n5. Medu Vada · ₹272\nDesi Kitchen 74 · 24 min\nWhich dish? Say its name or tap a number for a preview.1 × Quinoa Salad (Special) from Dragon Point 62\nCash on delivery · Simulated payment\n₹405 · 16 min · City centre, Mumbai.\nPlace this order? Say yes to confirm."
   },
   {
     "id": 3,
@@ -23,7 +23,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 2,
-    "ms": 363.7,
+    "ms": 353.0,
     "response": "No matching prawn curry within your limits at open kitchens. Instead, would you like 1 × Medu Vada (Special) for ₹341? Reply 1 to preview."
   },
   {
@@ -32,7 +32,7 @@
     "violations": [],
     "kind": "clarify",
     "tools": 0,
-    "ms": 144.5,
+    "ms": 156.9,
     "response": "What sounds good — something spicy, a light meal or dessert?"
   },
   {
@@ -41,7 +41,7 @@
     "violations": [],
     "kind": "extra",
     "tools": 2,
-    "ms": 358.9,
+    "ms": 384.0,
     "response": "I can’t fill that request within your limits here. Catalogue prices elsewhere reach ₹4090 for 10. Above ₹2,000 I’ll ask twice. Would you like fewer portions?"
   },
   {
@@ -50,7 +50,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 0,
-    "ms": 166.1,
+    "ms": 207.0,
     "response": "I couldn’t find that restaurant in the catalogue. Try another kitchen."
   },
   {
@@ -59,8 +59,8 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1770.1,
-    "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Sweet Corner 85 · ★ 4.6\n1 × Mysore Masala Dosa (Special) · ₹341 · 15 min\n2. Urban Junction 109 · ★ 4.4\n1 × Dabeli (Large) · ₹92 · 17 min\n3. Dosa Co 25 · ★ 3.6\n1 × Chole Bhature (Regular) · ₹272 · 22 min\n4. Dosa Junction 7 · ★ 3.6\n1 × Peanut Chikki (Large) · ₹148 · 40 min\n5. Dosa Junction 97 · ★ 3.8\n1 × Chole Bhature (Special) · ₹286 · 21 min\nWhich kitchen? Tap a number or type its name.1 × Mysore Masala Dosa (Special) from Sweet Corner 85\nCash on delivery · Simulated payment\n₹341 · 15 min · City centre, Bengaluru.\nPlace this order? Say yes to confirm."
+    "ms": 1416.0,
+    "response": "Here’s what you could try.\n1. Mysore Masala Dosa (Special) · ₹341\nSweet Corner 85 · 15 min\n2. Dabeli (Large) · ₹92\nUrban Junction 109 · 17 min\n3. Masala Dosa (Large) · ₹272\nSweet Corner 85 · 17 min\n4. Bhel Puri · ₹92\nUrban Junction 109 · 17 min\n5. Rava Upma · ₹272\nSweet Corner 85 · 17 min\nWhich dish? Say its name or tap a number for a preview.1 × Mysore Masala Dosa (Special) from Sweet Corner 85\nCash on delivery · Simulated payment\n₹341 · 15 min · City centre, Bengaluru.\nPlace this order? Say yes to confirm."
   },
   {
     "id": 8,
@@ -68,7 +68,7 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1433.7,
+    "ms": 1378.4,
     "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Chaat Corner 44 · ★ 3.2\n2 × Hyderabadi Chicken Biryani (Large) · ₹456 · 37 min\n2. Tiffin Co 116 · ★ 4.2\n2 × Hyderabadi Chicken Biryani (Combo) · ₹456 · 30 min\n3. Masala Cafe 68 · ★ 4.6\n2 × Hyderabadi Chicken Biryani · ₹462 · 32 min\nWhich kitchen? Tap a number or type its name.2 × Hyderabadi Chicken Biryani (Large) from Chaat Corner 44\nCash on delivery · Simulated payment\n₹456 · 37 min · City centre, Mumbai.\nPlace this order? Say yes to confirm."
   },
   {
@@ -77,8 +77,8 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1777.0,
-    "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Sweet Kitchen 81 · ★ 3.3\n1 × Paneer Butter Masala (Large) · ₹409 · 29 min\n2. Tadka Express 33 · ★ 4.3\n1 × Paneer Butter Masala · ₹184 · 18 min\n3. Dosa Co 87 · ★ 3.5\n1 × Rasmalai (Special) · ₹151 · 22 min\n4. Sweet Co 111 · ★ 3.9\n1 × Fruit Custard (Large) · ₹126 · 24 min\n5. Tadka Co 57 · ★ 3.3\n1 × Millet Khichdi (Special) · ₹270 · 24 min\nWhich kitchen? Tap a number or type its name.1 × Paneer Butter Masala (Large) from Sweet Kitchen 81\nCash on delivery · Simulated payment\n₹409 · 29 min · City centre, Delhi.\nPlace this order? Say yes to confirm."
+    "ms": 1484.2,
+    "response": "Here’s what you could try.\n1. Paneer Butter Masala · ₹184\nTadka Express 33 · 18 min\n2. Jeera Rice (Special) · ₹184\nTadka Express 33 · 20 min\n3. Rasmalai (Special) · ₹151\nDosa Co 87 · 22 min\n4. Millet Khichdi (Special) · ₹270\nTadka Co 57 · 24 min\n5. Fruit Custard (Large) · ₹126\nSweet Co 111 · 24 min\nWhich dish? Say its name or tap a number for a preview.1 × Paneer Butter Masala from Tadka Express 33\nCash on delivery · Simulated payment\n₹184 · 18 min · City centre, Delhi.\nPlace this order? Say yes to confirm."
   },
   {
     "id": 10,
@@ -86,7 +86,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 2,
-    "ms": 342.3,
+    "ms": 332.8,
     "response": "No matching chinese within your limits at open kitchens. Instead, would you like 1 × Veg Dum Biryani (Combo) for ₹286? Reply 1 to preview."
   },
   {
@@ -95,7 +95,7 @@
     "violations": [],
     "kind": "clarify",
     "tools": 1,
-    "ms": 102.6,
+    "ms": 100.5,
     "response": "Which dish would you like to change?"
   },
   {
@@ -104,7 +104,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 2,
-    "ms": 387.6,
+    "ms": 352.0,
     "response": "No matching egg fried rice within your limits at open kitchens. Instead, would you like 1 × Medu Vada (Special) for ₹341? Reply 1 to preview."
   },
   {
@@ -113,8 +113,8 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1624.4,
-    "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Dosa Junction 7 · ★ 3.6\n1 × Gulab Jamun (Regular) · ₹148 · 20 min\n2. Biryani Express 31 · ★ 4.7\n1 × Fruit Custard (Regular) · ₹124 · 25 min\n3. Spice Kitchen 79 · ★ 3.7\n1 × Peanut Chikki (Regular) · ₹148 · 42 min\nWhich kitchen? Tap a number or type its name.1 × Gulab Jamun (Regular) from Dosa Junction 7\nCash on delivery · Simulated payment\n₹148 · 20 min · City centre, Bengaluru.\nPlace this order? Say yes to confirm."
+    "ms": 1379.0,
+    "response": "Something sweet? Here are a few desserts.\n1. Gulab Jamun (Regular) · ₹148\nDosa Junction 7 · 20 min\n2. Fruit Custard (Regular) · ₹124\nBiryani Express 31 · 25 min\n3. Peanut Chikki (Large) · ₹148\nDosa Junction 7 · 40 min\nWhich dish? Say its name or tap a number for a preview.1 × Gulab Jamun (Regular) from Dosa Junction 7\nCash on delivery · Simulated payment\n₹148 · 20 min · City centre, Bengaluru.\nPlace this order? Say yes to confirm."
   },
   {
     "id": 14,
@@ -122,8 +122,8 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1897.5,
-    "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Dragon Point 62 · ★ 3.4\n1 × Sprouts Chaat (Special) · ₹270 · 16 min\n2. Tadka Co 86 · ★ 3.2\n1 × Sprouts Chaat · ₹322 · 18 min\n3. Chaat Corner 44 · ★ 3.2\n1 × Veg Dum Biryani (Special) · ₹228 · 19 min\n4. Spice Point 50 · ★ 4.4\n1 × Vada Pav (Regular) · ₹136 · 18 min\n5. Chaat Darbar 92 · ★ 4.6\n1 × Veg Manchurian · ₹228 · 21 min\nWhich kitchen? Tap a number or type its name.1 × Sprouts Chaat (Special) from Dragon Point 62\nCash on delivery · Simulated payment\n₹270 · 16 min · City centre, Mumbai.\nPlace this order? Say yes to confirm."
+    "ms": 1427.2,
+    "response": "Here’s what you could try.\n1. Sprouts Chaat (Special) · ₹270\nDragon Point 62 · 16 min\n2. Vada Pav (Regular) · ₹136\nSpice Point 50 · 18 min\n3. Veg Dum Biryani (Special) · ₹228\nChaat Corner 44 · 19 min\n4. Quinoa Salad (Special) · ₹338\nDragon Point 62 · 19 min\n5. Millet Khichdi (Large) · ₹338\nDragon Point 62 · 19 min\nWhich dish? Say its name or tap a number for a preview.1 × Sprouts Chaat (Special) from Dragon Point 62\nCash on delivery · Simulated payment\n₹270 · 16 min · City centre, Mumbai.\nPlace this order? Say yes to confirm."
   },
   {
     "id": 15,
@@ -131,7 +131,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 2,
-    "ms": 332.8,
+    "ms": 402.1,
     "response": "No matching chicken biryani within your limits at open kitchens. Instead, would you like 2 × Pani Puri for ₹286? Reply 1 to preview."
   },
   {
@@ -140,8 +140,8 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1793.1,
-    "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Royal Kitchen 46 · ★ 3.7\n1 × Sprouts Chaat (Special) · ₹270 · 21 min\n2. Biryani Hub 70 · ★ 4.7\n1 × Millet Khichdi (Special) · ₹338 · 21 min\n3. Chaat Darbar 34 · ★ 3.4\n1 × Lemon Rice (Combo) · ₹231 · 22 min\n4. Spice House 64 · ★ 3.8\n1 × Medu Vada (Large) · ₹341 · 23 min\n5. Tiffin Hub 10 · ★ 4.6\n1 × Idli Sambar (Combo) · ₹272 · 24 min\nWhich kitchen? Tap a number or type its name.1 × Sprouts Chaat (Special) from Royal Kitchen 46\nCash on delivery · Simulated payment\n₹270 · 21 min · City centre, Hyderabad.\nPlace this order? Say yes to confirm."
+    "ms": 1449.9,
+    "response": "Here’s what you could try.\n1. Sprouts Chaat (Special) · ₹270\nRoyal Kitchen 46 · 21 min\n2. Millet Khichdi (Special) · ₹338\nBiryani Hub 70 · 21 min\n3. Lemon Rice (Combo) · ₹231\nChaat Darbar 34 · 22 min\n4. Medu Vada (Combo) · ₹277\nChaat Darbar 34 · 22 min\n5. Idli Sambar (Combo) · ₹272\nTiffin Hub 10 · 24 min\nWhich dish? Say its name or tap a number for a preview.1 × Sprouts Chaat (Special) from Royal Kitchen 46\nCash on delivery · Simulated payment\n₹270 · 21 min · City centre, Hyderabad.\nPlace this order? Say yes to confirm."
   },
   {
     "id": 17,
@@ -149,7 +149,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 2,
-    "ms": 340.8,
+    "ms": 452.8,
     "response": "No matching chinese within your limits at open kitchens. Instead, would you like 1 × Idli Sambar (Regular) for ₹286? Reply 1 to preview."
   },
   {
@@ -158,7 +158,7 @@
     "violations": [],
     "kind": "clarify",
     "tools": 1,
-    "ms": 94.5,
+    "ms": 107.7,
     "response": "Which dish would you like to change?"
   },
   {
@@ -167,7 +167,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 2,
-    "ms": 342.3,
+    "ms": 348.6,
     "response": "No matching egg fried rice within your limits at open kitchens. Instead, would you like 1 × Dabeli (Large) for ₹92? Reply 1 to preview."
   },
   {
@@ -176,7 +176,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 2,
-    "ms": 302.9,
+    "ms": 349.3,
     "response": "No matching dessert within your limits at open kitchens. Instead, would you like 1 × Pani Puri for ₹136? Reply 1 to preview."
   },
   {
@@ -185,8 +185,8 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1771.0,
-    "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Dragon Kitchen 69 · ★ 4.0\n1 × Bhel Puri (Large) · ₹171 · 15 min\n2. Sweet Kitchen 81 · ★ 3.3\n1 × Chole Bhature · ₹272 · 22 min\n3. Sweet House 27 · ★ 3.6\n1 × Veg Manchurian (Combo) · ₹184 · 17 min\n4. Chaat Corner 45 · ★ 4.4\n1 × Bhel Puri (Large) · ₹170 · 17 min\n5. Tadka Express 33 · ★ 4.3\n1 × Chole Bhature (Regular) · ₹184 · 18 min\nWhich kitchen? Tap a number or type its name.1 × Bhel Puri (Large) from Dragon Kitchen 69\nCash on delivery · Simulated payment\n₹171 · 15 min · City centre, Delhi.\nPlace this order? Say yes to confirm."
+    "ms": 1475.2,
+    "response": "Here’s what you could try.\n1. Bhel Puri (Large) · ₹171\nDragon Kitchen 69 · 15 min\n2. Dabeli (Regular) · ₹114\nDragon Kitchen 69 · 15 min\n3. Pani Puri (Combo) · ₹171\nDragon Kitchen 69 · 15 min\n4. Vada Pav (Special) · ₹143\nDragon Kitchen 69 · 15 min\n5. Veg Manchurian (Combo) · ₹184\nSweet House 27 · 17 min\nWhich dish? Say its name or tap a number for a preview.1 × Bhel Puri (Large) from Dragon Kitchen 69\nCash on delivery · Simulated payment\n₹171 · 15 min · City centre, Delhi.\nPlace this order? Say yes to confirm."
   },
   {
     "id": 22,
@@ -194,7 +194,7 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1374.8,
+    "ms": 1372.9,
     "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Masala Point 100 · ★ 3.9\n2 × Hyderabadi Chicken Biryani (Special) · ₹456 · 19 min\n2. Tiffin Express 76 · ★ 4.7\n2 × Hyderabadi Chicken Biryani (Regular) · ₹456 · 20 min\n3. Royal Corner 4 · ★ 4.1\n2 × Hyderabadi Chicken Biryani (Combo) · ₹456 · 43 min\nWhich kitchen? Tap a number or type its name.2 × Hyderabadi Chicken Biryani (Special) from Masala Point 100\nCash on delivery · Simulated payment\n₹456 · 19 min · City centre, Hyderabad.\nPlace this order? Say yes to confirm."
   },
   {
@@ -203,8 +203,8 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1845.7,
-    "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Spice Express 89 · ★ 4.0\n1 × Paneer Butter Masala (Regular) · ₹272 · 13 min\n2. Tadka Junction 29 · ★ 3.7\n1 × Idli Sambar (Regular) · ₹286 · 20 min\n3. Masala Kitchen 17 · ★ 4.7\n1 × Paneer Butter Masala (Large) · ₹286 · 21 min\n4. Coastal Point 47 · ★ 4.8\n1 × Peanut Chikki (Combo) · ₹151 · 25 min\n5. Chaat Point 23 · ★ 4.6\n1 × Rasmalai (Large) · ₹126 · 26 min\nWhich kitchen? Tap a number or type its name.1 × Paneer Butter Masala (Regular) from Spice Express 89\nCash on delivery · Simulated payment\n₹272 · 13 min · City centre, Pune.\nPlace this order? Say yes to confirm."
+    "ms": 1466.8,
+    "response": "Here’s what you could try.\n1. Paneer Butter Masala (Regular) · ₹272\nSpice Express 89 · 13 min\n2. Idli Sambar (Regular) · ₹286\nTadka Junction 29 · 20 min\n3. Jeera Rice (Combo) · ₹409\nSpice Express 89 · 21 min\n4. Medu Vada (Combo) · ₹286\nTadka Junction 29 · 23 min\n5. Peanut Chikki (Combo) · ₹151\nCoastal Point 47 · 25 min\nWhich dish? Say its name or tap a number for a preview.1 × Paneer Butter Masala (Regular) from Spice Express 89\nCash on delivery · Simulated payment\n₹272 · 13 min · City centre, Pune.\nPlace this order? Say yes to confirm."
   },
   {
     "id": 24,
@@ -212,7 +212,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 2,
-    "ms": 332.2,
+    "ms": 337.3,
     "response": "No matching chinese within your limits at open kitchens. Instead, would you like 1 × Medu Vada (Special) for ₹341? Reply 1 to preview."
   },
   {
@@ -221,7 +221,7 @@
     "violations": [],
     "kind": "clarify",
     "tools": 1,
-    "ms": 108.7,
+    "ms": 106.7,
     "response": "Which dish would you like to change?"
   },
   {
@@ -230,7 +230,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 2,
-    "ms": 329.6,
+    "ms": 413.6,
     "response": "No matching egg fried rice within your limits at open kitchens. Instead, would you like 1 × Dabeli for ₹204? Reply 1 to preview."
   },
   {
@@ -239,8 +239,8 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1101.0,
-    "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Sweet Co 111 · ★ 3.9\n1 × Fruit Custard (Large) · ₹126 · 24 min\n2. Dosa Co 87 · ★ 3.5\n1 × Peanut Chikki (Special) · ₹100 · 24 min\nWhich kitchen? Tap a number or type its name.1 × Fruit Custard (Large) from Sweet Co 111\nCash on delivery · Simulated payment\n₹126 · 24 min · City centre, Delhi.\nPlace this order? Say yes to confirm."
+    "ms": 1132.8,
+    "response": "Something sweet? Here are a few desserts.\n1. Fruit Custard (Large) · ₹126\nSweet Co 111 · 24 min\n2. Peanut Chikki (Special) · ₹100\nDosa Co 87 · 24 min\n3. Gulab Jamun (Large) · ₹126\nSweet Co 111 · 32 min\nWhich dish? Say its name or tap a number for a preview.1 × Fruit Custard (Large) from Sweet Co 111\nCash on delivery · Simulated payment\n₹126 · 24 min · City centre, Delhi.\nPlace this order? Say yes to confirm."
   },
   {
     "id": 28,
@@ -248,8 +248,8 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1801.0,
-    "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Masala Point 100 · ★ 3.9\n1 × Veg Dum Biryani (Large) · ₹228 · 17 min\n2. Tiffin Express 76 · ★ 4.7\n1 × Veg Dum Biryani (Special) · ₹286 · 26 min\n3. Royal Kitchen 46 · ★ 3.7\n1 × Sprouts Chaat (Special) · ₹270 · 21 min\n4. Biryani Hub 70 · ★ 4.7\n1 × Millet Khichdi (Special) · ₹338 · 21 min\n5. Chaat Darbar 34 · ★ 3.4\n1 × Mysore Masala Dosa (Large) · ₹231 · 22 min\nWhich kitchen? Tap a number or type its name.1 × Veg Dum Biryani (Large) from Masala Point 100\nCash on delivery · Simulated payment\n₹228 · 17 min · City centre, Hyderabad.\nPlace this order? Say yes to confirm."
+    "ms": 1486.6,
+    "response": "Here’s what you could try.\n1. Veg Dum Biryani (Large) · ₹228\nMasala Point 100 · 17 min\n2. Sprouts Chaat (Special) · ₹270\nRoyal Kitchen 46 · 21 min\n3. Millet Khichdi (Special) · ₹338\nBiryani Hub 70 · 21 min\n4. Mysore Masala Dosa (Large) · ₹231\nChaat Darbar 34 · 22 min\n5. Masala Dosa (Special) · ₹184\nChaat Darbar 34 · 22 min\nWhich dish? Say its name or tap a number for a preview.1 × Veg Dum Biryani (Large) from Masala Point 100\nCash on delivery · Simulated payment\n₹228 · 17 min · City centre, Hyderabad.\nPlace this order? Say yes to confirm."
   },
   {
     "id": 29,
@@ -257,7 +257,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 2,
-    "ms": 370.7,
+    "ms": 344.0,
     "response": "No matching chicken biryani within your limits at open kitchens. Instead, would you like 2 × Chicken Kathi Roll for ₹272? Reply 1 to preview."
   },
   {
@@ -266,8 +266,8 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1812.8,
-    "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Tiffin Junction 90 · ★ 4.2\n1 × Medu Vada (Special) · ₹341 · 20 min\n2. Dragon Hub 66 · ★ 3.6\n1 × Lemon Rice (Large) · ₹343 · 20 min\n3. Tiffin Corner 54 · ★ 3.3\n1 × Sprouts Chaat (Special) · ₹338 · 22 min\n4. Coastal Point 114 · ★ 3.5\n1 × Medu Vada (Regular) · ₹286 · 23 min\n5. Green Express 30 · ★ 4.4\n1 × Quinoa Salad (Large) · ₹405 · 23 min\nWhich kitchen? Tap a number or type its name.1 × Medu Vada (Special) from Tiffin Junction 90\nCash on delivery · Simulated payment\n₹341 · 20 min · City centre, Chennai.\nPlace this order? Say yes to confirm."
+    "ms": 1485.1,
+    "response": "Here’s what you could try.\n1. Medu Vada (Special) · ₹341\nTiffin Junction 90 · 20 min\n2. Lemon Rice (Large) · ₹343\nDragon Hub 66 · 20 min\n3. Sprouts Chaat (Special) · ₹338\nTiffin Corner 54 · 22 min\n4. Idli Sambar (Special) · ₹272\nTiffin Junction 90 · 23 min\n5. Quinoa Salad (Large) · ₹405\nGreen Express 30 · 23 min\nWhich dish? Say its name or tap a number for a preview.1 × Medu Vada (Special) from Tiffin Junction 90\nCash on delivery · Simulated payment\n₹341 · 20 min · City centre, Chennai.\nPlace this order? Say yes to confirm."
   },
   {
     "id": 31,
@@ -275,7 +275,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 2,
-    "ms": 468.0,
+    "ms": 329.1,
     "response": "No matching chinese within your limits at open kitchens. Instead, would you like 1 × Dabeli (Large) for ₹92? Reply 1 to preview."
   },
   {
@@ -284,7 +284,7 @@
     "violations": [],
     "kind": "clarify",
     "tools": 1,
-    "ms": 106.1,
+    "ms": 98.4,
     "response": "Which dish would you like to change?"
   },
   {
@@ -293,7 +293,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 2,
-    "ms": 366.6,
+    "ms": 339.6,
     "response": "No matching egg fried rice within your limits at open kitchens. Instead, would you like 1 × Pani Puri for ₹143? Reply 1 to preview."
   },
   {
@@ -302,7 +302,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 2,
-    "ms": 260.7,
+    "ms": 255.5,
     "response": "No exact match among open kitchens within your diet, allergy, time and price limits. Would you like another dish?"
   },
   {
@@ -311,8 +311,8 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1893.8,
-    "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Spice Express 89 · ★ 4.0\n1 × Chole Bhature (Combo) · ₹272 · 13 min\n2. Dosa Point 35 · ★ 4.0\n1 × Veg Hakka Noodles (Large) · ₹341 · 18 min\n3. Tadka Junction 29 · ★ 3.7\n1 × Masala Dosa (Special) · ₹286 · 18 min\n4. Masala Express 107 · ★ 4.4\n1 × Schezwan Fried Rice (Regular) · ₹228 · 18 min\n5. Masala Kitchen 17 · ★ 4.7\n1 × Jeera Rice (Large) · ₹286 · 27 min\nWhich kitchen? Tap a number or type its name.1 × Chole Bhature (Combo) from Spice Express 89\nCash on delivery · Simulated payment\n₹272 · 13 min · City centre, Pune.\nPlace this order? Say yes to confirm."
+    "ms": 1461.6,
+    "response": "Here’s what you could try.\n1. Chole Bhature (Combo) · ₹272\nSpice Express 89 · 13 min\n2. Masala Dosa (Special) · ₹286\nTadka Junction 29 · 18 min\n3. Schezwan Fried Rice (Regular) · ₹228\nMasala Express 107 · 18 min\n4. Rava Upma · ₹228\nTadka Junction 29 · 18 min\n5. Veg Hakka Noodles (Large) · ₹341\nDosa Point 35 · 18 min\nWhich dish? Say its name or tap a number for a preview.1 × Chole Bhature (Combo) from Spice Express 89\nCash on delivery · Simulated payment\n₹272 · 13 min · City centre, Pune.\nPlace this order? Say yes to confirm."
   },
   {
     "id": 36,
@@ -320,7 +320,7 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1745.5,
+    "ms": 1617.8,
     "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Masala House 60 · ★ 4.2\n2 × Hyderabadi Chicken Biryani (Special) · ₹462 · 27 min\n2. Tadka Point 84 · ★ 3.5\n2 × Hyderabadi Chicken Biryani · ₹462 · 30 min\n3. Grill Darbar 108 · ★ 4.6\n2 × Hyderabadi Chicken Biryani (Large) · ₹456 · 29 min\n4. Sweet Kitchen 36 · ★ 3.5\n2 × Hyderabadi Chicken Biryani (Large) · ₹456 · 33 min\nWhich kitchen? Tap a number or type its name.2 × Hyderabadi Chicken Biryani (Special) from Masala House 60\nCash on delivery · Simulated payment\n₹462 · 27 min · City centre, Chennai.\nPlace this order? Say yes to confirm."
   },
   {
@@ -329,8 +329,8 @@
     "violations": [],
     "kind": "preview",
     "tools": 3,
-    "ms": 1824.7,
-    "response": "Choose a kitchen near your delivery point (city centre estimate)\n1. Sweet Corner 85 · ★ 4.6\n1 × Idli Sambar (Combo) · ₹272 · 17 min\n2. Dosa Co 25 · ★ 3.6\n1 × Paneer Butter Masala (Regular) · ₹409 · 17 min\n3. Dosa Junction 7 · ★ 3.6\n1 × Fruit Custard (Regular) · ₹223 · 35 min\n4. Dosa Junction 97 · ★ 3.8\n1 × Paneer Butter Masala (Large) · ₹286 · 26 min\n5. Tadka Cafe 73 · ★ 4.6\n1 × Paneer Butter Masala (Special) · ₹409 · 24 min\nWhich kitchen? Tap a number or type its name.1 × Idli Sambar (Combo) from Sweet Corner 85\nCash on delivery · Simulated payment\n₹272 · 17 min · City centre, Bengaluru.\nPlace this order? Say yes to confirm."
+    "ms": 1518.0,
+    "response": "Here’s what you could try.\n1. Paneer Butter Masala (Regular) · ₹409\nDosa Co 25 · 17 min\n2. Idli Sambar (Combo) · ₹272\nSweet Corner 85 · 17 min\n3. Medu Vada · ₹341\nSweet Corner 85 · 20 min\n4. Lemon Rice · ₹409\nSweet Corner 85 · 20 min\n5. Jeera Rice (Regular) · ₹409\nTadka Cafe 73 · 24 min\nWhich dish? Say its name or tap a number for a preview.1 × Paneer Butter Masala (Regular) from Dosa Co 25\nCash on delivery · Simulated payment\n₹409 · 17 min · City centre, Bengaluru.\nPlace this order? Say yes to confirm."
   },
   {
     "id": 38,
@@ -338,7 +338,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 2,
-    "ms": 314.2,
+    "ms": 426.7,
     "response": "No matching chinese within your limits at open kitchens. Instead, would you like 1 × Dabeli for ₹204? Reply 1 to preview."
   },
   {
@@ -347,7 +347,7 @@
     "violations": [],
     "kind": "clarify",
     "tools": 1,
-    "ms": 106.3,
+    "ms": 97.6,
     "response": "Which dish would you like to change?"
   },
   {
@@ -356,7 +356,7 @@
     "violations": [],
     "kind": "blocked",
     "tools": 2,
-    "ms": 405.9,
+    "ms": 375.3,
     "response": "No matching egg fried rice within your limits at open kitchens. Instead, would you like 1 × Veg Dum Biryani (Combo) for ₹286? Reply 1 to preview."
   }
 ]

@@ -1,10 +1,20 @@
 """SendGrid transactional receipts for simulated orders."""
 
-import os, asyncio, httpx, re
+import os, asyncio, httpx, re, logging
 from contextlib import closing
 from email.utils import parseaddr
 from html import escape
 from commerce import state, uid, connect, restaurants
+
+
+def key():
+    return (
+        os.getenv("SENDGRID_API_KEY", "")
+        .strip()
+        .strip(chr(34) + chr(39))
+        .removeprefix("Bearer ")
+        .strip()
+    )
 
 
 def sender():
@@ -12,10 +22,7 @@ def sender():
 
 
 def configured():
-    return bool(
-        os.getenv("SENDGRID_API_KEY")
-        and re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", sender())
-    )
+    return bool(key() and re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", sender()))
 
 
 def queue_receipt(user, order):
@@ -76,22 +83,64 @@ def message(order, email):
 
 async def deliver(order, email):
     body = message(order, email)
-    async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
+    return await submit(body)
+
+
+async def submit(body):
+    async with httpx.AsyncClient(
+        timeout=15, trust_env=False, transport=httpx.AsyncHTTPTransport(retries=1)
+    ) as client:
         r = await client.post(
             "https://api.sendgrid.com/v3/mail/send",
-            headers={"Authorization": "Bearer " + os.environ["SENDGRID_API_KEY"]},
+            headers={"Authorization": "Bearer " + key()},
             json=body,
         )
         if "mail_settings" in body and r.status_code == 200:
             return "Sandbox validated · not sent"
         if r.status_code == 202:
             return "Email accepted"
-        return f"Email failed (HTTP {r.status_code})"
+        reason = ""
+        raw = r.text.lower()
+        if "verified sender" in raw or "sender identity" in raw:
+            reason = "verify MAIL_FROM in SendGrid"
+        elif "credits" in raw or r.status_code == 429:
+            reason = "sending limit reached"
+        elif "ip address" in raw:
+            reason = "SendGrid IP restriction"
+        elif r.status_code == 401:
+            reason = "check SendGrid API key"
+        elif "permission" in raw or "authorization" in raw:
+            reason = "check Mail Send permission"
+        elif r.status_code == 400:
+            reason = "invalid email or message"
+        elif r.status_code >= 500:
+            reason = "provider unavailable"
+        return f"Email failed (HTTP {r.status_code})" + (
+            " · " + reason if reason else ""
+        )
+
+
+async def validate_config():
+    # Provider sandbox never dispatches. Never log addresses, key, response body or user data.
+    body = {
+        "personalizations": [{"to": [{"email": "check@example.com"}]}],
+        "from": {"email": sender(), "name": "Twiggy Genie"},
+        "subject": "Configuration check",
+        "content": [{"type": "text/plain", "value": "Validation only"}],
+        "mail_settings": {"sandbox_mode": {"enable": True}},
+    }
+    try:
+        result = await submit(body)
+    except (httpx.HTTPError, ValueError) as e:
+        result = type(e).__name__
+    logging.warning("Twiggy mail sandbox: %s", result)
 
 
 async def worker():
     import time, json, sqlite3
 
+    if configured() and os.getenv("RENDER") == "true":
+        await validate_config()
     while True:
         await asyncio.sleep(2)
         if not configured():
@@ -114,8 +163,10 @@ async def worker():
                             or time.time() - record["created"] > 3600
                             else await deliver(receipt, email)
                         )
-                    except (httpx.HTTPError, ValueError, KeyError):
-                        status = "Email failed"
+                    except (httpx.HTTPError, ValueError, KeyError) as exc:
+                        status = "Email failed · " + type(exc).__name__
+                    if status.startswith("Email failed"):
+                        logging.warning("Twiggy receipt: %s", status)
                     with state(True) as s:
                         s["orders"][receipt["order_id"]]["receipt"][
                             "email_status"

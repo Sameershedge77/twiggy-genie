@@ -119,3 +119,50 @@ class Upgrade(unittest.TestCase):
     def test_reference(self):
         receipt = place_order(preview_order().confirmation_id)
         self.assertEqual(receipt.order_label, "Mysore Masala Dosa · TG-1001")
+
+    def test_dish_first(self):
+        from agent import plan
+        import commerce as c
+
+        async def call(tool, **args):
+            return getattr(c, tool)(**args)
+
+        def ask(text):
+            return asyncio.run(plan(text, call))
+
+        update(Profile(diet="veg"))
+        with patch("agent.interpret", new_callable=AsyncMock) as model:
+            model.return_value = {
+                "query": "",
+                "suggestions": ["Invented meal", "Kadai Paneer"],
+            }
+            kind, msg = ask("mujhe kuchh Teekha khana hai")
+            self.assertIn("1. Kadai Paneer", msg)
+            self.assertNotIn("Invented", msg)
+            with c.state() as s:
+                self.assertTrue(
+                    all(c.dishes[i]["spice_level"] >= 4 for i in s["choices"])
+                )
+            model.return_value = {"query": "dessert", "suggestions": ["Rasmalai"]}
+            _, msg = ask("Mujhe aur kuchh Meetha bhi khana hai")
+            self.assertIn("1. Rasmalai", msg)
+            _, names = ask("pahle Mujhe dishes ke naam to pata")
+            self.assertIn("1. Rasmalai", names)
+            self.assertNotIn("₹", names)
+            self.assertEqual(view_cart().quantities, {"D0001": 1})
+            self.assertEqual(ask("rasmalai")[0], "preview")
+            self.assertEqual(model.await_count, 2)
+
+    def test_mail_preflight(self):
+        import httpx, receipts
+
+        with patch("httpx.AsyncClient.post", new_callable=AsyncMock) as post:
+            post.return_value = httpx.Response(
+                403, text="does not match a verified Sender Identity"
+            )
+            with self.assertLogs(level="WARNING") as log:
+                asyncio.run(receipts.validate_config())
+            self.assertIn("verify MAIL_FROM", str(log.output))
+            self.assertTrue(
+                post.call_args.kwargs["json"]["mail_settings"]["sandbox_mode"]["enable"]
+            )
