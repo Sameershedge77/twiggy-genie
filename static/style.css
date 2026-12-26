@@ -529,3 +529,70 @@ dialog label {
     min-height: 72vh;
   }
 }
+#liveOrder:not([hidden]) {
+  display: flex;
+  width: 100%;
+  color: #285328;
+  background: #e6f4df;
+  padding: 14px;
+  margin-bottom: 15px;
+}
+#liveOrder[hidden] {
+  display: none;
+}
+.journey {
+  padding: 0;
+  list-style: none;
+  margin: 20px 0 12px 6px;
+}
+.journey li {
+  position: relative;
+  border-left: 2px solid #ddd;
+  padding: 0 0 16px 19px;
+  color: #746d63;
+}
+.journey li:last-child {
+  border-color: transparent;
+  padding-bottom: 0;
+}
+.journey li:before {
+  content: "";
+  position: absolute;
+  left: -7px;
+  top: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ddd;
+}
+.journey .passed {
+  border-color: #659a53;
+  color: #38613a;
+}
+.journey .passed:before {
+  background: #659a53;
+}
+.journey .current {
+  color: #b53613;
+  font-weight: bold;
+}
+.journey .current:before {
+  background: var(--red);
+  box-shadow: 0 0 0 5px #ffe6d5;
+}
+#actions {
+  background: white;
+  padding: 14px;
+  border-radius: 16px;
+}
+#actions button {
+  margin: 4px;
+}
+.payment {
+  margin: 7px 0 4px;
+  background: #fffaf3;
+}
+#actions label {
+  display: block;
+  max-width: 320px;
+}

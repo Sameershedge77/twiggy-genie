@@ -1,5 +1,6 @@
 const $ = (s) => document.querySelector(s),
   by = (id) => document.getElementById(id);
+let savedCities = [];
 let token = localStorage.twiggy,
   profile,
   orders,
@@ -101,7 +102,7 @@ function settings() {
       .join("");
   modal(
     "Your preferences",
-    `<form id="prefs">City<select name="city">${options(["Bengaluru", "Mumbai", "Pune", "Delhi", "Hyderabad", "Chennai"])}</select>Delivery address<input name="address" required maxlength="180" value="${esc(profile.address)}"><details><summary>Use coordinates for ETA (defaults to city centre)</summary>Latitude<input type="number" step="any" name="lat" value="${profile.lat ?? ""}">Longitude<input type="number" step="any" name="lng" value="${profile.lng ?? ""}"></details>Diet<select name="diet">${options(["veg", "jain", "eggetarian", "nonveg"])}</select>Default budget (₹)<input name="budget" type="number" min="1" required value="${profile.budget}">Exclude allergens<br>${["peanut", "tree_nut", "dairy", "soy", "egg", "shellfish", "gluten"].map((x) => `<label><input type="checkbox" name="allergens" value="${x}" ${profile.allergens.includes(x) ? "checked" : ""}>${x.replace("_", " ")}</label>`).join("")}<p>Saving resets your cart and chat.</p><button class="primary">Save preferences</button></form>`,
+    `<form id="prefs">City<select name="city">${options(["Bengaluru", "Mumbai", "Pune", "Delhi", "Hyderabad", "Chennai"])}</select>Delivery address<input name="address" required maxlength="180" value="${esc(profile.address)}"><details><summary>Use coordinates for ETA (defaults to city centre)</summary>Latitude<input type="number" step="any" name="lat" value="${profile.lat ?? ""}">Longitude<input type="number" step="any" name="lng" value="${profile.lng ?? ""}"></details>Diet<select name="diet">${options(["veg", "jain", "eggetarian", "nonveg"])}</select>Default budget (₹)<input name="budget" type="number" min="1" required value="${profile.budget}">Exclude allergens<br>${["peanut", "tree_nut", "dairy", "soy", "egg", "shellfish", "gluten"].map((x) => `<label><input type="checkbox" name="allergens" value="${x}" ${profile.allergens.includes(x) ? "checked" : ""}>${x.replace("_", " ")}</label>`).join("")}<p>Address changes keep your bag. Each city has a separate bag. Diet and allergy changes remove incompatible dishes. Review again after saving.</p><button class="primary">Save preferences</button></form>`,
   );
   $("#prefs").onsubmit = async (e) => {
     e.preventDefault();
@@ -118,26 +119,133 @@ function settings() {
     );
     location.reload();
   };
+  $("#prefs select").onchange = () => {
+    for (const key of ["lat", "lng"]) $("#prefs").elements[key].value = "";
+    $("#prefs").elements.address.value = "City centre";
+  };
 }
 $("#locationBtn").onclick =
   $("#settings").onclick =
   $("#edit").onclick =
     settings;
-function historyView() {
-  modal(
-    "Your orders",
-    orders
-      .map(
-        (o) =>
-          `<div class="line"><b>${o.status.replaceAll("_", " ")} · ₹${o.total}</b><p>${o.items.map((d) => o.quantities[d.id] + " × " + esc(d.name)).join(", ")}</p><small>${o.order_id}</small>${["PLACED", "ACCEPTED"].includes(o.status) ? `<button data-cancel="${o.order_id}">Cancel order</button>` : ""}</div>`,
-      )
-      .join("") || "<p>No orders yet.</p>",
+const stages = [
+  "PLACED",
+  "ACCEPTED",
+  "PREPARING",
+  "OUT_FOR_DELIVERY",
+  "DELIVERED",
+];
+const stageLabels = [
+  "Placed",
+  "Accepted",
+  "Preparing",
+  "Out for delivery",
+  "Delivered",
+];
+function timeline(o) {
+  const pos = stages.indexOf(o.status);
+  return (
+    '<div class="line"><div class="row"><b>Order #' +
+    o.order_id.slice(-6) +
+    "</b><b>₹" +
+    o.total +
+    "</b></div>" +
+    "<p>" +
+    o.items.map((d) => o.quantities[d.id] + " × " + esc(d.name)).join(", ") +
+    "</p>" +
+    "<small>" +
+    esc(o.address) +
+    " · " +
+    esc(o.payment || "Cash on delivery") +
+    " (demo)</small>" +
+    (pos < 0
+      ? "<p>Cancelled</p>"
+      : '<ol class="journey">' +
+        stageLabels
+          .map(
+            (label, i) =>
+              '<li class="' +
+              (i < pos ? "passed" : i === pos ? "current" : "") +
+              '">' +
+              label +
+              "</li>",
+          )
+          .join("") +
+        "</ol>") +
+    "<small>" +
+    esc(o.email_status || "") +
+    "</small>" +
+    (pos >= 0 && pos < 2
+      ? '<button data-cancel="' + o.order_id + '">Cancel order</button>'
+      : "") +
+    "</div>"
   );
 }
-$("#historyBtn").onclick = async () => {
+function historyView() {
+  modal(
+    "Track orders",
+    '<div id="tracking"><small>Live simulation · stages advance every 20 seconds</small>' +
+      (orders.map(timeline).join("") || "<p>No orders yet.</p>") +
+      "</div>",
+  );
+}
+async function syncOrders() {
   orders = (await api("me")).orders;
+  const active = orders.find((o) => stages.slice(0, 4).includes(o.status));
+  $("#historyBtn").textContent = active ? "Track order" : "Orders";
+  let banner = $("#liveOrder");
+  if (!banner) {
+    banner = document.createElement("button");
+    banner.id = "liveOrder";
+    banner.onclick = () => $("#historyBtn").click();
+    $("section").prepend(banner);
+  }
+  banner.hidden = !active;
+  if (active)
+    banner.textContent =
+      "●  " +
+      stageLabels[stages.indexOf(active.status)] +
+      " · #" +
+      active.order_id.slice(-6) +
+      "   ·   Track order →";
+  if ($("dialog").open && $("#tracking")) historyView();
+}
+$("#historyBtn").onclick = async () => {
+  await syncOrders();
   historyView();
 };
+setInterval(() => {
+  if (
+    !document.hidden &&
+    (($("dialog").open && $("#tracking")) ||
+      orders?.some((o) => stages.slice(0, 4).includes(o.status)))
+  )
+    syncOrders().catch(() => {});
+}, 6000);
+function paymentOptions() {
+  return (
+    '<label>Payment · simulation only<select class="payment" aria-label="Payment method">' +
+    ["Cash on delivery", "UPI / online", "Card"]
+      .map(
+        (x) =>
+          "<option " +
+          (cart.payment === x ? "selected" : "") +
+          ">" +
+          x +
+          "</option>",
+      )
+      .join("") +
+    "</select></label><small>No charge or payment details required.</small>"
+  );
+}
+document.addEventListener("change", async (e) => {
+  if (!e.target.matches(".payment")) return;
+  const method = e.target.value;
+  $("#actions")?.remove();
+  await api("payment", { method }, "PUT");
+  await refresh();
+  await ask("Review");
+});
 function browse() {
   modal(
     "Explore " + profile.city,
@@ -202,7 +310,7 @@ async function refresh() {
             `<div class="line"><b>${esc(d.name)}</b><p>${esc(kitchens.find((r) => r.id === d.restaurant_id)?.name || "")} · ${d.eta_minutes} min</p><div class="row"><div class="step"><button data-step="${d.id}" value="-1">−</button>${cart.quantities[d.id]}<button data-step="${d.id}" value="1">+</button></div>₹${d.price * cart.quantities[d.id]}</div></div>`,
         )
         .join("") +
-      `<div class="row"><b>Total</b><b>₹${cart.total}</b></div><small>${esc(cart.address)} · ${cart.eta_minutes} min</small><button class="primary" id="review">Review order →</button>`
+      `<div class="row"><b>Total</b><b>₹${cart.total}</b></div><small>${esc(cart.address)} · ${cart.eta_minutes} min</small><div class="line">${paymentOptions()}</div><button class="primary" id="review">Review order →</button>`
     : `<div class="empty"><svg viewBox="0 0 100 90"><circle cx="50" cy="45" r="43" fill="#fff2df" stroke="none"/><g transform="rotate(-8 50 50)" stroke="#39261c" stroke-width="2.6"><path d="M27 35h46l4 40H23Z" fill="#ffb953"/><path d="M37 41V29a13 13 0 1 1 26 0v12M42 51v4m16-4v4M46 60q4 4 8 0"/></g><path stroke="#ec4a22" d="M80 22l5-7m-2 13 9-2M18 46l-7-2"/></svg><b>Nothing in the bag yet</b><p>Ask Genie or add a dish to get started.</p></div>`;
 }
 document.onclick = async (e) => {
@@ -275,7 +383,8 @@ async function ask(text) {
   window.scrollTo(0, document.body.scrollHeight);
   try {
     let reply = "",
-      kind = "";
+      kind = "",
+      count = 0;
     for await (const line of rows(await request("chat", { text }))) {
       const o = JSON.parse(line);
       if (o.tool)
@@ -293,14 +402,42 @@ async function ask(text) {
         reply += o.delta;
         answer.textContent = reply;
       }
-      if (o.done) kind = o.done;
+      if (o.done) {
+        kind = o.done;
+        count = o.count || 0;
+      }
       window.scrollTo(0, document.body.scrollHeight);
+    }
+    if (kind === "choices" && count) {
+      const actions = document.createElement("div");
+      actions.id = "actions";
+      const lines = reply.split("\n");
+      for (let i = 1; i <= count; i++) {
+        const btn = document.createElement("button");
+        btn.dataset.send = String(i);
+        btn.className = "plus";
+        btn.textContent =
+          lines.find((x) => x.startsWith(i + ". "))?.split(" · ")[0] ||
+          String(i);
+        actions.append(btn);
+      }
+      answer.after(actions);
+    }
+    if (kind === "placed") {
+      await syncOrders();
+      answer.insertAdjacentHTML(
+        "afterend",
+        '<button id="trackNow" class="primary">Track order →</button>',
+      );
+      answer.nextElementSibling.onclick = () => $("#historyBtn").click();
     }
     if (kind === "preview" || (kind === "extra" && reply.includes("Proceed?")))
       answer.insertAdjacentHTML(
         "afterend",
         '<div id="actions"><button class="primary" data-send="yes">Yes, confirm</button> <button data-send="no">No, keep cart</button></div>',
       );
+    if (kind === "preview")
+      $("#actions").insertAdjacentHTML("afterbegin", paymentOptions() + "<br>");
     if (speak && window.speechSynthesis)
       speechSynthesis.speak(new SpeechSynthesisUtterance(reply));
     await refresh();
@@ -348,7 +485,8 @@ async function events() {
           " · " +
           status.replaceAll("_", " ").toLowerCase();
         bubble(message, "trace");
-        notice(message);
+        await syncOrders();
+        if (!$("dialog").open) notice(message);
       }
     } catch {}
     await new Promise((resolve) => setTimeout(resolve, 4000));
@@ -362,7 +500,7 @@ async function init() {
     localStorage.guest = "1";
     guest = true;
   }
-  ({ profile, orders } = await api("me"));
+  ({ profile, orders, saved_cities: savedCities = [] } = await api("me"));
   $("#account").textContent = guest ? "Sign in" : "Sign out";
   $("#city").textContent = profile.city;
   $("#diet").textContent = profile.diet;
@@ -376,6 +514,16 @@ async function init() {
   kitchens = (await api("search_restaurants", [])).restaurants;
   cards();
   await refresh();
+  if (savedCities.length)
+    $("#cart").after(
+      Object.assign(document.createElement("p"), {
+        textContent:
+          "Saved bags in " +
+          savedCities.join(", ") +
+          ". Switch city to restore.",
+      }),
+    );
+  await syncOrders();
   events();
 }
 init();
