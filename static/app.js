@@ -438,7 +438,7 @@ async function ask(text) {
   try {
     let reply = "",
       kind = "",
-      count = 0;
+      count = 0, details = [];
     for await (const line of rows(await request("chat", { text }))) {
       const o = JSON.parse(line);
       if (o.tool)
@@ -458,7 +458,7 @@ async function ask(text) {
       }
       if (o.done) {
         kind = o.done;
-        count = o.count || 0;
+        count = o.count || 0; details = o.cards || [];
       }
       window.scrollTo(0, document.body.scrollHeight);
     }
@@ -473,6 +473,11 @@ async function ask(text) {
         btn.textContent =
           lines.find((x) => x.startsWith(i + ". "))?.split(" · ")[0] ||
           String(i);
+        const d = details[i-1];
+        if (d) {
+          btn.className = "dishPick";
+          btn.innerHTML = `<strong>${i}. ${esc(d.name)} · ₹${d.price*d.qty}</strong><small>${esc(d.kitchen)} · ★ ${d.rating} · ${duration(d.eta)}</small><small>${d.allergens.length ? "Contains " + esc(d.allergens.join(", ")) : "No listed allergens"}</small><b>Choose × ${d.qty} →</b>`;
+        }
         actions.append(btn);
       }
       answer.after(actions);
@@ -498,6 +503,7 @@ async function ask(text) {
         `<div id="actions"><button class="primary" data-send="yes">${tr("Save address", "पता सेव करें", "पत्ता जतन करा", "Address save karo")}</button><button data-send="no">${tr("Keep old address", "पुराना पता रखें", "जुना पत्ता ठेवा", "Purana rakho")}</button></div>`,
       );
     }
+    if (kind === "meal") answer.insertAdjacentHTML("afterend", '<div id="actions"><button class="primary" data-send="add meal">Add meal &amp; review →</button></div>');
     if (kind === "placed") {
       await syncOrders();
       answer.insertAdjacentHTML(
@@ -703,4 +709,75 @@ async function init() {
   await syncOrders();
   events();
 }
-init();
+init().then(() => { if (invite()) openParty(); });
+
+$("#mealBtn").onclick = () => {
+  modal("Plan a meal", `<form id="mealForm">
+    <label>People<input id="diners" type="number" min="1" max="12" required value="2"></label>
+    <label>Total budget including your bag (₹)<input id="limit" type="number" min="1" max="100000" required value="${profile.budget}"></label>
+    <p>One main per person. Extra courses are included when affordable.</p>
+    <label><input id="starter" type="checkbox"> Require a starter</label>
+    <label><input id="dessert" type="checkbox"> Require dessert</label>
+    <button class="primary">Find a meal →</button></form>`);
+  $("#mealForm").onsubmit = e => {
+    e.preventDefault();
+    const text = "Plan a meal for " + $("#diners").value + " people under ₹" + $("#limit").value +
+      ($("#starter").checked ? " with starter" : "") + ($("#dessert").checked ? " with dessert" : "");
+    $("dialog").close();
+    ask(text);
+  };
+};
+
+const invite = () => /^#group=([\w-]{32})$/.exec(location.hash)?.[1];
+function openParty() {
+  const code = invite();
+  modal("Group order", `<p>Share dishes and subtotals with up to 12 people. Only the host can move the group order to checkout. Links last two hours.</p>
+    <label>Display name<input id="nickname" maxlength="24" placeholder="Optional"></label>
+    <button class="primary" id="startParty">${code ? "Join or reopen group" : "Create invite"}</button>
+    ${code ? '<button id="newParty">Start another group</button>' : ""}`);
+  $("#startParty").onclick = () => change(code ? "join" : "create");
+  if (code) $("#newParty").onclick = () => {history.replaceState(null,"","/"); openParty()};
+  let room, menu=[], pending=false;
+  async function change(action, dish_id="") {
+    if (pending) return;
+    pending=true;
+    try {
+      const search=$("#dishSearch")?.value || "";
+      room=await api("group",{action,code:room?.code || code || "",name:$("#nickname")?.value || "",dish_id,version:room?.version ?? -1});
+      if (room.menu.length) menu=room.menu;
+      if (room.closed) {
+        history.replaceState(null,"","/");
+        $("dialog").close();
+        if (action==="collect") {await refresh(); await ask("review")}
+        else notice("This group has closed.");
+        return;
+      }
+      history.replaceState(null,"","#group="+room.code);
+      modal(room.city+" · ₹"+room.total, `<div class="party">
+        <button id="copyInvite">Copy invite link</button> <button data-act="view">Refresh</button>
+        <p>Share only with friends. Refresh to see their picks.</p>
+        ${room.members.map(m=>`<section><strong>${esc(m.name)} ${m.host?"· Host":""} ${m.mine?"· You":""} · ₹${m.subtotal}</strong>
+        ${m.items.map(i=>`<div>${i.qty} × ${esc(i.name)} ${i.available?"":"(unavailable)"} ${m.mine?`<button data-act="remove" data-id="${i.id}" aria-label="Remove one ${esc(i.name)}">−</button>`:""}</div>`).join("")}</section>`).join("")}
+        ${room.host?'<button class="primary" data-act="collect">Move to bag &amp; review</button> <button data-act="close">End group</button>':""}
+        <label>Find a dish<input id="dishSearch" type="search" placeholder="Dish or kitchen"></label>
+        <div id="options"></div></div>`);
+      $("#copyInvite").onclick=async()=>{
+        try {await navigator.clipboard.writeText(location.href);$("#copyInvite").textContent="Link copied ✓"}
+        catch {window.prompt("Copy invite",location.href)}
+      };
+      $(".party").onclick=e=>{
+        const a=e.target.dataset.act;
+        if(a && (a!=="close" || confirm("End this group without adding its dishes?"))) change(a,e.target.dataset.id);
+      };
+      const field=$("#dishSearch");
+      field.value=search;
+      field.oninput=()=>{
+        const matches=menu.filter(i=>(i.name+" "+i.kitchen).toLowerCase().includes(field.value.trim().toLowerCase()));
+        $("#options").innerHTML=matches.map(i=>`<div><button data-act="add" data-id="${i.id}">+ ₹${i.price}</button>${esc(i.name)}<br><small>${esc(i.kitchen)} · ${esc(i.allergens.join(", ") || "No listed allergens")}</small></div>`).join("") || "No matching dishes";
+      };
+      field.oninput();
+    } finally {pending=false}
+  }
+}
+$("#partyBtn").onclick=openParty;
+window.addEventListener("hashchange",()=>{if(invite())openParty()});

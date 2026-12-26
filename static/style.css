@@ -596,3 +596,14 @@ dialog label {
   display: block;
   max-width: 320px;
 }
+#actions .dishPick {display:grid;gap:6px;text-align:left;flex:1 1 175px;white-space:normal;height:auto;background:#fffaf3;border:1px solid #e8d9c7;border-radius:16px;padding:15px;color:#302422}
+.dishPick small {font-size:13px;color:#625449}
+.dishPick b {color:#ac3909}
+#actions .dishPick:hover {border-color:#df5a1c}
+#actions:has(.dishPick),.plans {display:flex;flex-wrap:wrap;gap:8px}
+.plans {margin:14px 0}
+.plans button,.party button:not(.primary){background:#fff1e7;color:#973309;padding:10px 15px;border-radius:18px;font-weight:650}
+.party section,#options div {padding:12px 0;border-bottom:1px solid #ecdcd0;overflow-wrap:anywhere}
+.party section div,.party .primary{margin-top:8px}
+#options {max-height:32vh;overflow:auto}
+#options button {float:right;margin-left:6px}
