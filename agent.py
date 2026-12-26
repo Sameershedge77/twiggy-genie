@@ -4,6 +4,7 @@ import re, datetime, os, httpx
 from commerce import mcp, state, restaurants, dishes, Result
 from pydantic import BaseModel, Field
 from typing import Literal
+from difflib import SequenceMatcher, get_close_matches
 
 
 class Slots(BaseModel):
@@ -20,19 +21,30 @@ class Slots(BaseModel):
 
 async def interpret(text):
     """Optional read-only LLM tool selection; never grant a checkout capability."""
-    if not os.getenv("LLM_KEY"):
+    groq = os.getenv("GROQ_API_KEY")
+    if not groq and not os.getenv("LLM_KEY"):
         return None
     try:
-        async with httpx.AsyncClient(timeout=10) as client:
+        async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
             response = await client.post(
-                os.getenv("LLM_URL", "https://api.openai.com/v1/chat/completions"),
-                headers={"Authorization": "Bearer " + os.environ["LLM_KEY"]},
+                (
+                    "https://api.groq.com/openai/v1/chat/completions"
+                    if groq
+                    else os.getenv(
+                        "LLM_URL", "https://api.openai.com/v1/chat/completions"
+                    )
+                ),
+                headers={"Authorization": "Bearer " + (groq or os.environ["LLM_KEY"])},
                 json={
-                    "model": os.getenv("LLM_MODEL", "gpt-4.1-mini"),
+                    "model": (
+                        os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+                        if groq
+                        else os.getenv("LLM_MODEL", "gpt-4.1-mini")
+                    ),
                     "messages": [
                         {
                             "role": "system",
-                            "content": "Translate the food request into search filters. Query is a short English dish or cuisine substring. Allergens are exclusions. Never relax constraints.",
+                            "content": "Correct misspelled dish names and interpret Hindi, English and Hinglish. For ambiguous requests use an empty query. Translate the food request into search filters. Query is a short English dish or cuisine substring. Allergens are exclusions. Never relax constraints.",
                         },
                         {"role": "user", "content": text},
                     ],
@@ -57,7 +69,7 @@ async def interpret(text):
                     "arguments"
                 ]
             ).model_dump()
-    except (KeyError, IndexError, ValueError, httpx.HTTPError):
+    except (TypeError, KeyError, IndexError, ValueError, httpx.HTTPError):
         return None
 
 
@@ -75,6 +87,43 @@ numbers = {
 
 def number(s):
     return numbers[s] if s in numbers else int(s)
+
+
+food_words = {
+    word
+    for d in dishes.values()
+    for word in d["name"].split(" (")[0].lower().split()
+    if len(word) >= 4
+}
+
+
+def correct(word):
+    if word in food_words or len(word) < 4:
+        return word
+    return next(
+        iter(get_close_matches(word, sorted(food_words), n=1, cutoff=0.79)), word
+    )
+
+
+def kitchen(text):
+    """Preserve branch numbers and require a clear match before using a kitchen."""
+    words = list(re.finditer(r"[a-z]+|\d+", text))
+    scores = []
+    for r in restaurants.values():
+        name = r["name"].lower()
+        parts = name.split()
+        for i, w in enumerate(words):
+            if w.group() != parts[-1] or i + 1 < len(parts):
+                continue
+            start = words[i + 1 - len(parts)].start()
+            phrase = text[start : w.end()]
+            score = SequenceMatcher(None, phrase, name).ratio()
+            if score >= 0.8:
+                scores.append((score, r, phrase))
+    scores.sort(key=lambda x: -x[0])
+    if scores and (len(scores) == 1 or scores[0][0] - scores[1][0] > 0.03):
+        return scores[0][1], scores[0][2]
+    return None, ""
 
 
 async def plan(text, call):
@@ -137,7 +186,7 @@ async def plan(text, call):
         )
         return (
             "preview",
-            f"{lines}\n₹{a.total} · {a.eta_minutes} min · {a.address}.{extra}\nPlace this order? Say yes to confirm.",
+            f"{lines}\n{a.payment} · Simulated payment\n₹{a.total} · {a.eta_minutes} min · {a.address}.{extra}\nPlace this order? Say yes to confirm.",
         )
 
     if t in (
@@ -179,6 +228,18 @@ async def plan(text, call):
             return "clarify", "No previous meals yet. What would you like?"
         i = next(iter(prev["receipt"]["quantities"]))
         return await add(i, prev["receipt"]["quantities"][i])
+    target, phrase = kitchen(t)
+    if (
+        choices
+        and target
+        and re.fullmatch(
+            r"(?:from |choose |select |the )?" + re.escape(phrase) + r"(?: please)?", t
+        )
+    ):
+        match = [i for i in choices if dishes[i]["restaurant_id"] == target["id"]]
+        if len(match) == 1:
+            return await add(match[0], chosen_qty, max_total=context.get("max_price"))
+        return "clarify", "Which listed restaurant number should I use?"
     if choices and t in (
         "first",
         "second",
@@ -186,6 +247,8 @@ async def plan(text, call):
         "1",
         "2",
         "3",
+        "4",
+        "5",
         "the first one",
         "the second one",
     ):
@@ -283,14 +346,9 @@ async def plan(text, call):
             excluded.append(a)
     if excluded:
         options["allergens"] = list(set(options.get("allergens", []) + excluded))
-    target = next(
-        (
-            r
-            for r in restaurants.values()
-            if re.search(r"\b" + re.escape(r["name"].lower()) + r"\b", t)
-        ),
-        None,
-    )
+    if target:
+        t = t.replace(phrase, " ").strip()
+    t = re.sub(r"[a-z]+", lambda m: correct(m.group()), t)
     if target:
         menu = await call("get_menu", restaurant_id=target["id"])
         if not menu.ok or not target["is_open"]:
@@ -331,6 +389,29 @@ async def plan(text, call):
             "I can’t verify that option on this menu. What else would you like?",
         )
     if (
+        not query
+        and not target
+        and not swap
+        and os.getenv("GROQ_API_KEY")
+        and t not in ("something nice", "anything", "something")
+    ):
+        parsed = await interpret(t)
+        if parsed and parsed.get("query"):
+            query = parsed["query"].strip().lower()
+            if query:
+                options["query"] = query
+            options["allergens"] = list(
+                set(options.get("allergens", []) + parsed.get("allergens", []))
+            )
+            for key in ("max_price", "max_eta_minutes", "max_spice"):
+                if parsed.get(key) != None:
+                    options[key] = min(options.get(key, parsed[key]), parsed[key])
+            options["min_spice"] = max(
+                options.get("min_spice", 1), parsed.get("min_spice", 1)
+            )
+            if parsed.get("diet"):
+                options.setdefault("diet", parsed["diet"])
+    if (
         not options
         and not target
         and not swap
@@ -338,7 +419,7 @@ async def plan(text, call):
             "surprise|breakfast|lunch|dinner|snack|recommend|usual|kuch acha", t
         )
     ):
-        slots = await interpret(t)
+        slots = None if os.getenv("GROQ_API_KEY") else await interpret(t)
         if not slots or not slots["query"]:
             return (
                 "clarify",
@@ -361,6 +442,11 @@ async def plan(text, call):
         if d.id != old and d.price * n <= cap
     ]
     if not candidates:
+        if target:
+            return (
+                "blocked",
+                f"{target['name']} has no matching dish within your limits. Try another kitchen?",
+            )
         if query and not swap and not target:
             broader = await call(
                 "search_restaurants",
@@ -417,6 +503,36 @@ async def plan(text, call):
     )
     if "cheap" in t:
         candidates.sort(key=lambda pair: pair[0].price)
+    if (
+        not swap
+        and not target
+        and not re.search(r"surprise me|you choose|pick for me", t)
+    ):
+        nearby = {}
+        for d, r in sorted(
+            candidates,
+            key=lambda pair: (
+                pair[1].travel_minutes,
+                pair[0].eta_minutes,
+                -pair[0].rating,
+                pair[0].price,
+            ),
+        ):
+            nearby.setdefault(r.id, (d, r))
+        picks = list(nearby.values())[:5]
+        with state(True) as s:
+            s.update(choices=[d.id for d, r in picks], choice_qty=n)
+        return (
+            "choices",
+            "Choose a kitchen near your delivery point"
+            + (" (city centre estimate)" if p.get("lat") is None else "")
+            + "\n"
+            + "\n".join(
+                f"{k}. {r.name} · ★ {r.rating}\n{n} × {d.name} · ₹{d.price*n} · {d.eta_minutes} min"
+                for k, (d, r) in enumerate(picks, 1)
+            )
+            + "\nWhich kitchen? Tap a number or type its name.",
+        )
     if re.search(r"show|suggest|find|recommend|options|what can", t) and not swap:
         picks = list(
             {d.name.split(" (")[0]: d for d, r in reversed(candidates)}.values()
@@ -426,7 +542,7 @@ async def plan(text, call):
         return (
             "choices",
             "\n".join(
-                f"{k+1}. {d.name} · ₹{d.price} · {d.eta_minutes} min"
+                f"{k+1}. {restaurants[d.restaurant_id]['name']} · {d.name} · ₹{d.price} · {d.eta_minutes} min"
                 for k, d in enumerate(picks)
             )
             + "\nWhich number would you like?",

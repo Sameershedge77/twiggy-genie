@@ -30,10 +30,10 @@ Order lifecycle is a function of creation time, advancing every 20 seconds for a
 
 ## Walkthrough
 
-1. Start in Bengaluru, vegetarian, peanut excluded. Ask “something nice”. Genie asks one question. Try “spicy under ₹300 in 30 minutes”. Show the tool trace, address and pending cart.
+1. Start in Bengaluru, vegetarian, peanut excluded. Ask “something nice”. Genie asks one question. Try “spicy under ₹300 in 30 minutes”. Select a kitchen, then show the tool trace, address and pending cart.
 2. Try “swap the paneer for something less spicy” if paneer is selected. Show the lower spice filter in agent.py. New quantities or swaps create a new preview. In a fresh cart, try “light lunch”, “make it two”, “yes”. Watch the order update. Say “cancel my order” before preparation starts.
 3. In a fresh Bengaluru veg session, browse Chaat Hub 1 and set D0001 to seven servings. ₹343 × 7 = ₹2,401. Review and demonstrate the second prompt. A random UUID, replayed preview or another account's preview fails even if the caller bypasses the UI.
-4. Explain the ask-versus-act rule. Missing dish context leads to one question. A constrained request leads to a reversible draft. A missing exact match offers a numbered alternative when available. Only a pending preview plus an affirmative can place an order in chat.
+4. Explain the ask-versus-act rule. Missing dish context leads to one question. A dish request offers nearby kitchens first. Selecting one creates a reversible draft. A missing exact match offers a numbered alternative when available. Only a pending preview plus an affirmative can place an order in chat.
 5. Discuss fixture 15. Delhi had no open chicken biryani match. Initially Genie gave a generic refusal. The revised search removes only the dish term, retains the serving count and constraints and waits for a numbered choice. An alternative still fails the exact-match metric. Test 6 names a missing restaurant, so the independent injection test also checks actual contaminated records.
 
 ## Operational limits

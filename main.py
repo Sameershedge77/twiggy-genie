@@ -23,14 +23,23 @@ from commerce import (
     status,
 )
 from agent import plan
+from commerce import allowed, dishes
+from typing import Literal
 
 remote = mcp.streamable_http_app()
 
 
 @asynccontextmanager
 async def lifespan(app):
+    from receipts import worker
+
     async with mcp.session_manager.run():
-        yield
+        task = asyncio.create_task(worker())
+        try:
+            yield
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 
 app = FastAPI(title="Twiggy Commerce", lifespan=lifespan)
@@ -146,6 +155,8 @@ def me():
     with state() as s:
         return {
             "profile": s["profile"],
+            "saved_cities": [city for city, bag in s.get("saved", {}).items() if bag],
+            "payment": s.get("payment", "Cash on delivery"),
             "orders": [
                 {**o["receipt"], "status": status(o)}
                 for o in reversed(s["orders"].values())
@@ -156,14 +167,34 @@ def me():
 @app.put("/api/profile")
 def update(body: Profile):
     with state(True) as s:
+        old = s["profile"]["city"]
+        bags = s.setdefault("saved", {})
+        bags[old] = s["cart"]
+        for city, bag in bags.items():
+            bags[city] = {
+                i: q
+                for i, q in bag.items()
+                if allowed(dishes[i], body.diet, body.allergens)
+            }
         s.update(
             profile=body.model_dump(),
-            cart={},
+            cart=bags.pop(body.city, {}),
             preview=None,
             chat_id=None,
             choices=[],
             filters={},
         )
+    return body
+
+
+class Payment(BaseModel):
+    method: Literal["Cash on delivery", "UPI / online", "Card"]
+
+
+@app.put("/api/payment")
+def payment(body: Payment):
+    with state(True) as s:
+        s.update(payment=body.method, preview=None, chat_id=None)
     return body
 
 
@@ -238,7 +269,9 @@ async def chat(body: Chat):
                 for word in re.findall(r"\S+\s*", message):
                     await q.put(dict(delta=word))
                     await asyncio.sleep(0.012)
-                await q.put(dict(done=kind))
+                with state() as current:
+                    count = len(current.get("choices", [])) if kind == "choices" else 0
+                await q.put(dict(done=kind, count=count))
             except Exception:
                 import logging
 

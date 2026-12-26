@@ -17,6 +17,14 @@ def evaluate(c, case):
         .raise_for_status()
         .text.splitlines()
     ]
+    if rows[-1].get("done") == "choices":
+        assert not c.post("/api/view_cart").json()["items"], "Premature add"
+        rows.extend(
+            json.loads(x)
+            for x in c.post("/api/chat", json={"text": "1"})
+            .raise_for_status()
+            .text.splitlines()
+        )
     elapsed = 1000 * (time.perf_counter() - start)
     cart = c.post("/api/view_cart").json()
     items = cart["items"]

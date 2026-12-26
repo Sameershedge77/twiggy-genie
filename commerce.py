@@ -172,6 +172,8 @@ class Result(BaseModel):
     budget: int | None = None
     eta_minutes: int | None = None
     address: str | None = None
+    payment: str = "Cash on delivery"
+    email_status: str | None = None
     confirmation_id: str | None = None
     expires_at: float | None = None
     extra_confirmation_required: bool = False
@@ -284,6 +286,7 @@ def cart(s):
         quantities=s["cart"],
         total=total,
         budget=p["budget"],
+        payment=s.get("payment", "Cash on delivery"),
         address=p["address"] + ", " + p["city"],
         eta_minutes=max((d.eta_minutes for d in items), default=0),
         extra_confirmation_required=total > 2000 or total > p["budget"],
@@ -368,6 +371,8 @@ def place_order(confirmation_id: str, confirm_extra: bool = False) -> Result:
             or prev["expires_at"] <= time.time()
             or result.quantities != prev["quantities"]
             or result.total != prev["total"]
+            or result.payment != prev.get("payment")
+            or result.address != prev["address"]
             or not result.ok
         ):
             return fail("Invalid or expired preview. Review your cart again.")
@@ -382,10 +387,13 @@ def place_order(confirmation_id: str, confirm_extra: bool = False) -> Result:
             )
         result.order_id = secrets.token_hex(8)
         result.status = "PLACED"
+        from receipts import queue_receipt
+
+        result.email_status = queue_receipt(uid.get(), result)
         s["orders"][result.order_id] = dict(
             created=time.time(), receipt=result.model_dump()
         )
-        s.update(cart={}, preview=None, chat_id=None)
+        s.update(cart={}, preview=None, chat_id=None, choices=[])
         return result
 
 

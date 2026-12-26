@@ -21,7 +21,7 @@ docker build -t twiggy .
 docker run --rm -p 8000:8000 -v twiggy-data:/var/data twiggy
 ```
 
-Guest mode starts in Bengaluru. Select the city to change profile, diet, allergens, coordinates or budget. Saving clears the cart. Sign in → Create account starts a separate account. Use test details only. Try “show paneer under ₹400”, “1”, “make it two”, “review”, “yes”. If a change exceeds an explicit limit, choose a smaller quantity. Try “kuch teekha 300 ke andar”, “haan” or “my usual” to recall the first line of your latest non-cancelled order. Ranking uses the time in India. Voice input fills the composer for review. Speaker toggles read-aloud. Browser speech support, microphone permission and HTTPS or localhost are required.
+Guest mode starts in Bengaluru. Select the city to change profile, diet, allergens, coordinates or budget. Address changes keep the cart. Each city has a separate saved bag. Changing diet or allergens removes incompatible dishes and invalidates checkout. Sign in → Create account starts a separate account. Use test details only. Try “show paneer under ₹400”, “1”, “make it two”, “review”, “yes”. If a change exceeds an explicit limit, choose a smaller quantity. Try “kuch teekha 300 ke andar”, “haan” or “my usual” to recall the first line of your latest non-cancelled order. Ranking uses the time in India. Voice input fills the composer for review. Speaker toggles read-aloud. Browser speech support, microphone permission and HTTPS or localhost are required.
 
 ## Remote MCP
 
@@ -69,13 +69,13 @@ python evaluate.py
 
 | Local baseline | Result |
 |---|---|
-| Supplied single-turn intents passed | 36/40 (90%) |
+| Supplied intents passed | 36/40 (90%) |
 | Detected constraint violations | 0 |
-| Mean MCP calls per request | 2.20 |
-| Mean wall time per streamed chat request | 303.33 ms |
+| Mean MCP calls per intent | 2.20 |
+| Mean wall time per intent | 895.50 ms |
 | External model cost | $0 in offline mode |
 
-The HTTP runner creates a fresh user per case and checks the response, cart and order history. Timing includes streaming and excludes setup and verification. There were 17 previews, 16 blocked requests, six clarifications and one bulk warning. The rubric accepts appropriate refusals for allergy traps and counts an explicit high-value warning for case 5. No order should be placed in a first turn. These numbers describe the supplied cases only. They exclude hosting and CPU cost. See results.json for individual outcomes. Cases 15 and 29 lack matching chicken biryani in Delhi and Pune. Cases 20 and 34 lack qualifying dessert in Mumbai and Hyderabad. Suggested alternatives do not count as exact matches. The separate MCP smoke test covers real placement, cancellation, replay, isolation and double approval. Six unit tests include expiry, concurrent placement and injected descriptions.
+The HTTP runner creates a fresh user per case and checks the response, cart and order history. When kitchens are offered the runner verifies the cart is empty and selects option 1. Time includes both turns, streaming and the intermediate cart check. There were 17 previews, 16 blocked requests, six clarifications and one bulk warning. The rubric accepts appropriate refusals for allergy traps and counts an explicit high-value warning for case 5. No order should be placed in a first turn. These numbers describe the supplied cases only. They exclude hosting and CPU cost. See results.json for individual outcomes. Cases 15 and 29 lack matching chicken biryani in Delhi and Pune. Cases 20 and 34 lack qualifying dessert in Mumbai and Hyderabad. Suggested alternatives do not count as exact matches. The separate MCP smoke test covers real placement, cancellation, replay, isolation and double approval. Ten unit tests include expiry, concurrent placement and injected descriptions.
 
 ## Deployment
 
@@ -88,3 +88,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\publish.ps1
 The script creates a new public twiggy-genie repo under your authenticated GitHub account, pushes the listed project files and opens Render. Alternatively create a new public repository and push the project root with Dockerfile at the top level. In Render use a Blueprint with render.yaml or a Docker web service pointing to the repository. Complete the deployment in your own account. Use the assigned HTTPS root for the live link and append /mcp for the tool endpoint. Run smoke.py with BASE_URL set to the HTTPS root before submitting. The included free configuration uses temporary storage. For durable accounts across restarts mount a persistent disk at /var/data or run the Docker command with a volume. Single instance only. Check for cold starts before judging.
 
 The default planner is rule-based and works without a key. For otherwise unrecognized prompts, optional LLM_KEY, LLM_MODEL and LLM_URL enable an OpenAI-compatible chat completions fallback with a search-only function. This sends the unmatched text to the configured provider. It was not used or tested in the baseline. Never put keys in client code. Free-form language and Hinglish support are partial. Images are illustrative. See [architecture and walkthrough](ARCHITECTURE.md) for design tradeoffs and demo steps.
+
+## Kitchen selection, tracking and receipts
+
+Try “one kadai panner” in Bengaluru. Choose a kitchen by number or reply “chat house 49”. Nearby matches use travel time from the saved coordinates or city centre. Selecting a payment method invalidates the old preview. Card, UPI and cash are simulated and no real payment data is collected. Track order opens the five-stage simulator.
+
+Optional server environment variables in Render
+
+- GROQ_API_KEY enables Groq for requests the local dish and restaurant matcher cannot resolve. GROQ_MODEL defaults to openai/gpt-oss-20b. The model receives the unmatched chat text and can only propose search filters. Keep sensitive data out of chat.
+- RESEND_API_KEY and MAIL_FROM enable transactional receipts for accounts with an email. Set MAIL_FROM to a verified sender. Guest orders skip email. This demo does not verify mailbox ownership, so use test accounts you control. Email accepted means the provider accepted the request. Delivery is not guaranteed.
+- Test provider calls use mocks. Free hosting uses ephemeral storage. Saved carts, registered accounts and pending receipts only last for the life of the database.
