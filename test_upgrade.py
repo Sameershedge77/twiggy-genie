@@ -37,8 +37,9 @@ class Upgrade(unittest.TestCase):
         os.environ,
         {
             "GROQ_API_KEY": "test",
-            "RESEND_API_KEY": "test",
-            "MAIL_FROM": "demo@example.com",
+            "SENDGRID_API_KEY": "test",
+            "MAIL_FROM": "Twiggy Genie <demo@example.com>",
+            "SENDGRID_SANDBOX": "false",
         },
     )
     def test_providers(self):
@@ -62,16 +63,27 @@ class Upgrade(unittest.TestCase):
             self.assertEqual(asyncio.run(interpret("dosaa"))["query"], "dosa")
             self.assertIn("api.groq.com", post.call_args.args[0])
             order = place_order(preview_order().confirmation_id)
-            post.return_value = httpx.Response(
-                200,
-                request=httpx.Request("POST", "https://example.com"),
-                json={"id": "fake"},
+            post.return_value = httpx.Response(202)
+
+            async def send():
+                return await deliver(order.model_dump(), "tester@example.com")
+
+            self.assertEqual(asyncio.run(send()), "Email accepted")
+            body = post.call_args.kwargs["json"]
+            self.assertEqual(
+                body["from"], {"email": "demo@example.com", "name": "Twiggy Genie"}
             )
             self.assertEqual(
-                asyncio.run(deliver(order.model_dump(), "tester@example.com")),
-                "Email accepted",
+                body["personalizations"][0]["to"], [{"email": "tester@example.com"}]
             )
-            self.assertEqual(
-                post.call_args.kwargs["headers"]["Idempotency-Key"],
-                "order-" + order.order_id,
-            )
+            self.assertIn("₹343", body["content"][1]["value"])
+            post.return_value = httpx.Response(403)
+            self.assertEqual(asyncio.run(send()), "Email failed")
+            with patch.dict(os.environ, {"SENDGRID_SANDBOX": "true"}):
+                post.return_value = httpx.Response(200)
+                self.assertIn("not sent", asyncio.run(send()))
+                self.assertTrue(
+                    post.call_args.kwargs["json"]["mail_settings"]["sandbox_mode"][
+                        "enable"
+                    ]
+                )

@@ -96,5 +96,5 @@ Try “one kadai panner” in Bengaluru. Choose a kitchen by number or reply “
 Optional server environment variables in Render
 
 - GROQ_API_KEY enables Groq for requests the local dish and restaurant matcher cannot resolve. GROQ_MODEL defaults to openai/gpt-oss-20b. The model receives the unmatched chat text and can only propose search filters. Keep sensitive data out of chat.
-- RESEND_API_KEY and MAIL_FROM enable transactional receipts for accounts with an email. Set MAIL_FROM to a verified sender. Guest orders skip email. This demo does not verify mailbox ownership, so use test accounts you control. Email accepted means the provider accepted the request. Delivery is not guaranteed.
+- SENDGRID_API_KEY (Mail Send permission) and MAIL_FROM enable transactional receipts for accounts with an email. Set MAIL_FROM to the address verified in SendGrid. The display name is Twiggy Genie. Use SENDGRID_SANDBOX=true for validation only. Remove it or set false for actual sending. Guest orders skip email. This demo does not verify mailbox ownership, so use test accounts you control. Email accepted means the provider accepted the request. Delivery is not guaranteed.
 - Test provider calls use mocks. Free hosting uses ephemeral storage. Saved carts, registered accounts and pending receipts only last for the life of the database.

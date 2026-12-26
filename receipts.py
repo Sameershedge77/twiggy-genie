@@ -1,8 +1,21 @@
-"""Send a single transactional receipt for an order on a registered account."""
+"""SendGrid transactional receipts for simulated orders."""
 
-import os, asyncio, httpx
+import os, asyncio, httpx, re
 from contextlib import closing
-from commerce import state, uid, connect
+from email.utils import parseaddr
+from html import escape
+from commerce import state, uid, connect, restaurants
+
+
+def sender():
+    return parseaddr(os.getenv("MAIL_FROM") or os.getenv("SENDGRID_FROM_EMAIL", ""))[1]
+
+
+def configured():
+    return bool(
+        os.getenv("SENDGRID_API_KEY")
+        and re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", sender())
+    )
 
 
 def queue_receipt(user, order):
@@ -10,34 +23,70 @@ def queue_receipt(user, order):
         email = c.execute("SELECT email FROM users WHERE id=?", (user,)).fetchone()[0]
     if not email:
         return "Guest · no email"
-    if not os.getenv("RESEND_API_KEY") or not os.getenv("MAIL_FROM"):
+    if not configured():
         return "Email not configured"
     return "Queued"
 
 
+def message(order, email):
+    oid = order["order_id"]
+    items = []
+    for dish in order["items"]:
+        qty = order["quantities"][dish["id"]]
+        kitchen = restaurants[dish["restaurant_id"]]["name"]
+        items.append(f"{qty} × {dish['name']} · {kitchen} · ₹{qty*dish['price']}")
+    total = f"Total ₹{order['total']} · {order['payment']}"
+    link = "https://twiggy-genie-9ppt.onrender.com/"
+    note = "Demo order only. No payment or delivery will take place."
+    subject = f"Twiggy Genie · Order #{oid[-6:]} confirmed"
+    plain = "\n".join(
+        [
+            subject,
+            *items,
+            total,
+            "Sign in and open Orders to track your order at " + link,
+            note,
+        ]
+    )
+    rows = "".join(
+        f'<p style="padding:10px 0;border-bottom:1px solid #eee">{escape(line)}</p>'
+        for line in items
+    )
+    html = f"""<div style="background:#fff5ea;padding:24px;font:16px Arial;color:#29221c">
+    <div style="max-width:520px;margin:auto;background:white;padding:24px;border-radius:20px">
+    <strong style="color:#c83a16;font-size:22px">Twiggy Genie</strong>
+    <h2>Order confirmed</h2><p>Order #{escape(oid[-6:])}</p>{rows}
+    <p><b>{escape(total)}</b></p>
+    <p>Sign in and open Orders to see your live status.</p>
+    <a style="display:inline-block;background:#c83a16;color:white;padding:12px 16px;border-radius:10px;text-decoration:none" href="{link}">Open Twiggy Genie →</a>
+    <p style="font-size:13px;color:#655750">{note}</p></div></div>"""
+    body = {
+        "personalizations": [{"to": [{"email": email}]}],
+        "from": {"name": "Twiggy Genie", "email": sender()},
+        "subject": subject,
+        "content": [
+            {"type": "text/plain", "value": plain},
+            {"type": "text/html", "value": html},
+        ],
+    }
+    if os.getenv("SENDGRID_SANDBOX", "").lower() in ("true", "1"):
+        body["mail_settings"] = {"sandbox_mode": {"enable": True}}
+    return body
+
+
 async def deliver(order, email):
-    lines = [f"{order['quantities'][d['id']]} × {d['name']}" for d in order["items"]]
-    lines += [
-        "Total ₹" + str(order["total"]),
-        order["payment"],
-        "This is a simulated order. No money was charged.",
-    ]
+    body = message(order, email)
     async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
         r = await client.post(
-            "https://api.resend.com/emails",
-            headers={
-                "Authorization": "Bearer " + os.environ["RESEND_API_KEY"],
-                "Idempotency-Key": "order-" + order["order_id"],
-            },
-            json={
-                "from": os.environ["MAIL_FROM"],
-                "to": [email],
-                "subject": "Twiggy demo · Order confirmed " + order["order_id"],
-                "text": "\n".join(lines),
-            },
+            "https://api.sendgrid.com/v3/mail/send",
+            headers={"Authorization": "Bearer " + os.environ["SENDGRID_API_KEY"]},
+            json=body,
         )
-        r.raise_for_status()
-        return "Email accepted" if r.json().get("id") else "Email failed"
+        if "mail_settings" in body and r.status_code == 200:
+            return "Sandbox validated · not sent"
+        if r.status_code == 202:
+            return "Email accepted"
+        return "Email failed"
 
 
 async def worker():
@@ -45,7 +94,7 @@ async def worker():
 
     while True:
         await asyncio.sleep(2)
-        if not os.getenv("RESEND_API_KEY") or not os.getenv("MAIL_FROM"):
+        if not configured():
             continue
         try:
             with closing(connect()) as c:
