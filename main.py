@@ -167,6 +167,7 @@ def me():
 @app.put("/api/profile")
 def update(body: Profile):
     with state(True) as s:
+        s.pop("delivery_edit", None)
         s.pop("saved", None)
         s.update(
             profile=body.model_dump(),
@@ -210,6 +211,7 @@ for fn in [
 @app.post("/api/new-chat")
 def reset():
     with state(True) as s:
+        s.pop("delivery_edit", None)
         s.update(chat_id=None, preview=None, choices=[], filters={})
     return {"ok": True}
 

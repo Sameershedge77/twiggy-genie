@@ -9,6 +9,12 @@ from difflib import SequenceMatcher, get_close_matches
 
 
 class Slots(BaseModel):
+    intent: Literal["food", "address", "bag", "tracking", "help", "unsupported"] = (
+        Field(
+            default="food",
+            description="Classify the request. Use unsupported for tasks outside this demo. Never infer checkout, cancellation or a change of payment.",
+        )
+    )
     suggestions: list[str] = Field(
         default_factory=list,
         max_length=6,
@@ -142,6 +148,14 @@ def kitchen(text):
 
 async def plan(text, call):
     t = normalize_request(text)
+    service = service_request(text, t)
+    if service:
+        if service[0] == "recheck":
+            t = "review"
+        elif service[0] == "lookup":
+            t = "track"
+        else:
+            return service
     with state(True) as s:
         p = s["profile"]
         pending = s.get("chat_id")
@@ -461,6 +475,23 @@ async def plan(text, call):
     ):
         parsed = await interpret(text)
         if parsed:
+            intent = parsed.get("intent")
+            if intent in ("address", "help", "unsupported"):
+                command = {
+                    "address": "change address",
+                    "help": "help",
+                    "unsupported": "unsupported",
+                }[intent]
+                return service_request(command, command)
+            if intent == "bag":
+                return await preview()
+            if intent == "tracking":
+                order = await call("track_order")
+                return (
+                    "tracking",
+                    order.error
+                    or f"{order.order_label} · {order.status.replace('_',' ').title()}",
+                )
             guess = parsed["query"].strip().lower()
             if (
                 not query
@@ -492,7 +523,10 @@ async def plan(text, call):
             "surprise|breakfast|lunch|dinner|snack|recommend|usual|kuch acha", t
         )
     ):
-        return "clarify", "What sounds good — something spicy, a light meal or dessert?"
+        return (
+            "clarify",
+            "I didn’t catch that. Try “show my bag”, “change address”, “track order” or describe a meal.",
+        )
     with state(True) as s:
         s.update(filters=options, choices=[])
     result = await call("search_restaurants", **options)
@@ -712,3 +746,307 @@ def shortlist(ids, n, lang, tone="general", names=False):
     with state(True) as s:
         s.update(choices=ids, choice_qty=n, dish_list=True)
     return "choices", "\n".join(lines)
+
+
+from commerce import Profile, centers, status, stages
+import time
+
+
+def service_request(raw, t):
+    """Handle account actions locally. Never send address turns to a model."""
+    with state(True) as s:
+        p = s["profile"]
+        lang = p.get("language", "en")
+        if lang == "en" and re.search(
+            r"\b(kar|kya|mujhe|bhai|hai|batao|badlo|haan|nahi)\b", t
+        ):
+            lang = "hinglish"
+        flow = s.pop("delivery_edit", {})
+        lang = flow.get("lang", lang)
+
+        def say(en, hi, mr, h):
+            return {"en": en, "hi": hi, "mr": mr, "hinglish": h}[lang]
+
+        def invalidate():
+            s.update(preview=None, chat_id=None, choices=[])
+
+        def done(msg):
+            invalidate()
+            return "service", msg
+
+        if flow and t in ("no", "nahi", "cancel", "stop", "skip", "रद्द", "नको"):
+            return done(
+                say(
+                    "Nothing changed.",
+                    "कोई बदलाव नहीं हुआ।",
+                    "काही बदलले नाही.",
+                    "Kuch nahi badla.",
+                )
+            )
+        approved = t in (
+            "yes",
+            "haan",
+            "ha",
+            "confirm",
+            "yes please",
+            "हाँ",
+            "haan karo",
+            "kar do",
+            "save",
+            "हो",
+        )
+        locked = say(
+            "I can change a placed order only before preparation starts. Your delivery address is unchanged.",
+            "खाना बनना शुरू होने के बाद पता नहीं बदल सकता।",
+            "तयारी सुरू झाल्यावर पत्ता बदलता येत नाही.",
+            "Preparation shuru hone ke baad address nahi badal sakta.",
+        )
+        if flow and flow["until"] < time.time():
+            return done(
+                say(
+                    "Address edit expired. Please start again.",
+                    "पता फिर से बताएं।",
+                    "पत्ता पुन्हा सांगा.",
+                    "Address edit expire hua. Phir se shuru karein.",
+                )
+            )
+        if flow.get("proposal") and approved:
+            proposal = flow["proposal"]
+            if flow.get("id"):
+                o = s["orders"].get(flow["id"])
+                if not o or status(o) not in stages[:2]:
+                    return done(locked)
+                receipt = o["receipt"]
+                dest = proposal["address"] + ", " + proposal["city"]
+                receipt.update(
+                    address=dest,
+                    eta_minutes=max(
+                        d["prep_minutes"]
+                        + travel(restaurants[d["restaurant_id"]], proposal)
+                        for d in receipt["items"]
+                    ),
+                )
+                return done(
+                    receipt["order_label"]
+                    + " · "
+                    + say(
+                        "Updated delivery to ",
+                        "नया पता ",
+                        "नवीन पत्ता ",
+                        "Naya address ",
+                    )
+                    + dest
+                )
+            if p != flow["original"]:
+                return done(
+                    "Your profile changed. Please request the address change again."
+                )
+            s["profile"] = Profile(**proposal).model_dump()
+            invalidate()
+            return (
+                ("recheck", "")
+                if s["cart"]
+                else (
+                    "service",
+                    say(
+                        "Saved delivery address",
+                        "नया पता सेव हुआ",
+                        "नवीन पत्ता जतन केला",
+                        "Address save hua",
+                    )
+                    + " · "
+                    + proposal["address"]
+                    + ", "
+                    + proposal["city"],
+                )
+            )
+        addr = re.search(
+            r"\b(?:ad+d?re+s+|location|patta|pata (?=badal|badlo|change)|deliver(?:y)? (?:it )?(?:to|at)|deliver my order to|change (?:my )?city)\b|पता बदल|पत्ता|पते|पत्त्यावर|लोकेशन|एड्रेस|अड्रेस",
+            raw,
+            re.I,
+        )
+        if addr or flow:
+            invalidate()
+            ref = re.search(r"\btg[ -]?(\d+)\b", t)
+            if not flow or ref:
+                oid = None
+                active = [k for k, v in s["orders"].items() if status(v) in stages[:4]]
+                if ref:
+                    oid = next(
+                        (
+                            k
+                            for k, v in s["orders"].items()
+                            if v["receipt"]["order_label"].endswith("TG-" + ref[1])
+                        ),
+                        None,
+                    )
+                    if not oid:
+                        return done(
+                            "I couldn't find that order. Check the number in Orders."
+                        )
+                elif re.search(
+                    r"previous order|delivered order|placed order|active order|current order|already ordered|ongoing order",
+                    t,
+                ) or (
+                    not s["cart"]
+                    and active
+                    and "profile" not in t
+                    and "next order" not in t
+                ):
+                    if len(active) != 1:
+                        return done(
+                            "Please say the order number, for example ‘change address for TG-1001’."
+                        )
+                    oid = active[0]
+                flow = dict(id=oid, original=p, lang=lang, until=time.time() + 300)
+            oid = flow["id"]
+            if oid and status(s["orders"][oid]) not in stages[:2]:
+                return done(locked)
+            current = (
+                s["orders"][oid]["receipt"]["address"]
+                if oid
+                else p["address"] + ", " + p["city"]
+            )
+            target = (
+                s["orders"][oid]["receipt"]["order_label"]
+                if oid
+                else say(
+                    "Profile & bag",
+                    "प्रोफ़ाइल और बैग",
+                    "प्रोफाइल आणि बॅग",
+                    "Profile aur bag",
+                )
+            )
+            prompt = (
+                target
+                + " · "
+                + current
+                + "\n"
+                + say(
+                    "What’s the new street address and city? Say cancel to stop.",
+                    "नया पता और शहर बताइए। रोकने के लिए नहीं कहें।",
+                    "नवीन पत्ता आणि शहर सांगा. थांबण्यासाठी नाही म्हणा.",
+                    "Haan, naya address aur city batao. Rokne ke liye nahi bolo.",
+                )
+            )
+            value = raw.strip(" .!?।")
+            if addr:
+                m = re.search(
+                    r"(?:address|adress|location|city|deliver(?:y)?(?: my order| it)?)\s*(?:change\s+)?(?:to|at|is|:|करके)\s*(.+)",
+                    value,
+                    re.I,
+                )
+                value = m[1] if m else ""
+            if (
+                not value
+                or approved
+                or re.search(
+                    r"^(?:help|ok|review|checkout|track|order|add|what|show|change|can i|how|mujhe)\b",
+                    value,
+                    re.I,
+                )
+            ):
+                flow.pop("proposal", None)
+                s["delivery_edit"] = flow
+                return "address", prompt
+            if re.search(
+                r"\b(kolkata|goa|noida|jaipur|ahmedabad|gurgaon|gurugram|lucknow|nagpur|kochi|surat|indore)\b",
+                value,
+                re.I,
+            ):
+                flow.pop("proposal", None)
+                s["delivery_edit"] = flow
+                return "address", say(
+                    "Please use one of these cities",
+                    "इन शहरों में से चुनें",
+                    "यापैकी शहर निवडा",
+                    "In cities mein se choose karo",
+                ) + " · " + ", ".join(centers)
+            city = current.rsplit(", ", 1)[-1]
+            for alias, name in {
+                "bangalore": "Bengaluru",
+                "मुंबई": "Mumbai",
+                "पुणे": "Pune",
+                "दिल्ली": "Delhi",
+                "बेंगलुरु": "Bengaluru",
+                "चेन्नई": "Chennai",
+                "हैदराबाद": "Hyderabad",
+            }.items():
+                value = re.sub(re.escape(alias) + r"$", name, value, flags=re.I)
+            for name in centers:
+                if re.search(r"\b" + name + "$", value, re.I):
+                    city = name
+                    value = value[: -len(name)].rstrip(", ")
+                    break
+            if oid and city != current.rsplit(", ", 1)[-1]:
+                return done(
+                    say(
+                        "Placed orders cannot move to another city.",
+                        "दूसरे शहर में नहीं भेज सकते।",
+                        "दुसऱ्या शहरात पाठवता येत नाही.",
+                        "Placed order ka city nahi badal sakta.",
+                    )
+                )
+            if not 3 <= len(value) <= 180 or not any(c.isalpha() for c in value):
+                flow.pop("proposal", None)
+                s["delivery_edit"] = flow
+                return "address", prompt
+            flow["proposal"] = dict(p, address=value, city=city, lat=None, lng=None)
+            s["delivery_edit"] = flow
+            return "address_confirm", target + "\n" + value + ", " + city + "\n" + say(
+                "Use this address? Yes saves it. No keeps the old one.",
+                "यह पता रखें? हाँ या नहीं।",
+                "हा पत्ता वापरायचा? हो किंवा नाही.",
+                "Ye address save karun? Haan ya nahi.",
+            )
+        if re.fullmatch(
+            r"(?:hello|hi|hey|help|help me|what can you do|kya kar sakte ho|मदद|मदत|नमस्ते|नमस्कार)(?: genie)?",
+            t,
+        ):
+            return done(
+                say(
+                    "I can suggest meals, edit your bag, change the address or payment method, and track or cancel an order. What would you like?",
+                    "मैं खाना सुझा सकता हूँ, बैग, पता या भुगतान बदल सकता हूँ और ऑर्डर देख या रद्द कर सकता हूँ।",
+                    "मी पदार्थ सुचवू शकतो, बॅग, पत्ता किंवा पेमेंट बदलू शकतो आणि ऑर्डर पाहू किंवा रद्द करू शकतो.",
+                    "Main dishes suggest kar sakta hoon, bag, address aur payment badal sakta hoon, aur order track ya cancel kar sakta hoon.",
+                )
+            )
+        if re.search(
+            r"unsupported|refund|driver|delivery boy|call restaurant|coupon|discount|book a table|weather|जमा पैसे|रिफंड",
+            t,
+        ):
+            return done(
+                say(
+                    "I can’t do that in this demo. I can check your order or help edit your bag.",
+                    "यह सुविधा उपलब्ध नहीं है। मैं ऑर्डर या बैग देख सकता हूँ।",
+                    "ही सुविधा उपलब्ध नाही. ऑर्डर किंवा बॅग पाहू का?",
+                    "Ye feature abhi nahi hai. Order track karun ya bag dikhaun?",
+                )
+            )
+        if re.fullmatch(
+            r"(?:change (?:my )?payment(?: method)? to |pay (?:by |with )?|switch to |use )?(cash(?: on delivery)?|cod|upi|online|card|कार्ड|कैश|रोख|यूपीआई)(?: kar do| please)?",
+            t,
+        ):
+            method = (
+                "UPI / online"
+                if re.search("upi|online|यूपीआई", t)
+                else "Card" if re.search("card|कार्ड", t) else "Cash on delivery"
+            )
+            s["payment"] = method
+            invalidate()
+            return ("recheck", "") if s["cart"] else ("service", "Demo · " + method)
+        if re.search(r"payment method|change payment|payment change|पेमेंट बदल", t):
+            return done("Demo · Cash on delivery, UPI / online, Card?")
+        if re.fullmatch(
+            r"(?:show (?:my )?|what.s (?:in )?(?:my )?)?(?:bag|cart|basket)|(?:bag|cart) dikha(?:o)?|बैग दिखाओ|बॅग दाखवा",
+            raw.lower().strip("?. "),
+        ):
+            return "recheck", ""
+        if re.fullmatch(
+            r"track(?: my)? order|order (?:track karo|kidhar hai|status batao)|where.s my food|मेरा खाना कहाँ है",
+            t,
+        ):
+            return "lookup", ""
+        if not s["cart"] and re.search("delivered order|previous order", t):
+            return done(locked)
+    return None

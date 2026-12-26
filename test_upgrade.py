@@ -166,3 +166,38 @@ class Upgrade(unittest.TestCase):
             self.assertTrue(
                 post.call_args.kwargs["json"]["mail_settings"]["sandbox_mode"]["enable"]
             )
+
+    def test_address_conversation(self):
+        import commerce as c
+        from agent import plan
+
+        async def call(tool, **kw):
+            return getattr(c, tool)(**kw)
+
+        def ask(t):
+            return asyncio.run(plan(t, call))
+
+        stale = preview_order().confirmation_id
+        self.assertEqual(ask("address address change kar sakte hain kya")[0], "address")
+        self.assertFalse(place_order(stale).ok)
+        self.assertEqual(
+            ask("Mujhe adress change karna hai yah order ka")[0], "address"
+        )
+        self.assertEqual(ask("22 Demo Road, Mumbai")[0], "address_confirm")
+        self.assertEqual(ask("haan")[0], "preview")
+        self.assertEqual(view_cart().address, "22 Demo Road, Mumbai")
+        self.assertEqual(view_cart().quantities, {"D0001": 1})
+        self.assertEqual(ask("yes")[0], "placed")
+        self.assertEqual(ask("change address for TG-1001")[0], "address")
+        self.assertEqual(ask("12 Hill Street, Mumbai")[0], "address_confirm")
+        self.assertEqual(ask("yes")[0], "service")
+        self.assertEqual(c.track_order().address, "12 Hill Street, Mumbai")
+        self.assertEqual(view_cart().address, "22 Demo Road, Mumbai")
+        ask("change address for TG-1001")
+        ask("56 Other Street")
+        with c.state(True) as s:
+            next(iter(s["orders"].values()))["created"] -= 60
+        ask("yes")
+        self.assertEqual(c.track_order().address, "12 Hill Street, Mumbai")
+        self.assertEqual(ask("pay by UPI")[0], "service")
+        self.assertEqual(view_cart().payment, "UPI / online")
