@@ -243,7 +243,9 @@ async function syncOrders() {
       stageLabels()[stages.indexOf(active.status)] +
       " · " +
       orderTitle(active) +
-      "   ·   Track order →";
+      " · " +
+      tr("Track order", "ऑर्डर देखें", "ऑर्डर पाहा", "Track karein") +
+      " →";
   if ($("dialog").open && $("#tracking")) historyView();
 }
 $("#historyBtn").onclick = async () => {
@@ -260,7 +262,14 @@ setInterval(() => {
 }, 6000);
 function paymentOptions() {
   return (
-    '<label>Payment · simulation only<select class="payment" aria-label="Payment method">' +
+    "<label>" +
+    tr(
+      "Payment · simulation only",
+      "भुगतान · केवल डेमो",
+      "पेमेंट · फक्त डेमो",
+      "Payment · sirf demo",
+    ) +
+    '<select class="payment" aria-label="Payment method">' +
     ["Cash on delivery", "UPI / online", "Card"]
       .map(
         (x) =>
@@ -271,7 +280,14 @@ function paymentOptions() {
           "</option>",
       )
       .join("") +
-    "</select></label><small>No charge or payment details required.</small>"
+    "</select></label><small>" +
+    tr(
+      "No charge or payment details required.",
+      "कोई शुल्क या भुगतान जानकारी नहीं चाहिए।",
+      "पैसे किंवा पेमेंटची माहिती लागत नाही.",
+      "Koi charge nahi lagega.",
+    ) +
+    "</small>"
   );
 }
 document.addEventListener("change", async (e) => {
@@ -346,8 +362,8 @@ async function refresh() {
             `<div class="line"><b>${esc(d.name)}</b><p>${esc(d.kitchen_name || kitchens.find((r) => r.id === d.restaurant_id)?.name || "")}${d.origin_city && d.origin_city !== profile.city ? " · " + esc(d.origin_city) + " (intercity)" : ""} · ${duration(d.eta_minutes)}</p><div class="row"><div class="step"><button data-step="${d.id}" value="-1">−</button>${cart.quantities[d.id]}<button data-step="${d.id}" value="1">+</button></div>₹${d.price * cart.quantities[d.id]}</div></div>`,
         )
         .join("") +
-      `<div class="row"><b>Total</b><b>₹${cart.total}</b></div><small>${esc(cart.address)} · ${duration(cart.eta_minutes)}</small><div class="line">${paymentOptions()}</div><button class="primary" id="review">${tr("Review order", "ऑर्डर देखें", "ऑर्डर तपासा", "Order dekhein")} →</button>`
-    : `<div class="empty"><svg viewBox="0 0 100 90"><circle cx="50" cy="45" r="43" fill="#fff2df" stroke="none"/><g transform="rotate(-8 50 50)" stroke="#39261c" stroke-width="2.6"><path d="M27 35h46l4 40H23Z" fill="#ffb953"/><path d="M37 41V29a13 13 0 1 1 26 0v12M42 51v4m16-4v4M46 60q4 4 8 0"/></g><path stroke="#ec4a22" d="M80 22l5-7m-2 13 9-2M18 46l-7-2"/></svg><b>Nothing in the bag yet</b><p>Ask Genie or add a dish to get started.</p></div>`;
+      `<div class="row"><b>${tr("Total", "कुल", "एकूण", "Total")}</b><b>₹${cart.total}</b></div><small>${esc(cart.address)} · ${duration(cart.eta_minutes)}</small><div class="line">${paymentOptions()}</div><button class="primary" id="review">${tr("Review order", "ऑर्डर देखें", "ऑर्डर तपासा", "Order dekhein")} →</button>`
+    : `<div class="empty"><svg viewBox="0 0 100 90"><circle cx="50" cy="45" r="43" fill="#fff2df" stroke="none"/><g transform="rotate(-8 50 50)" stroke="#39261c" stroke-width="2.6"><path d="M27 35h46l4 40H23Z" fill="#ffb953"/><path d="M37 41V29a13 13 0 1 1 26 0v12M42 51v4m16-4v4M46 60q4 4 8 0"/></g><path stroke="#ec4a22" d="M80 22l5-7m-2 13 9-2M18 46l-7-2"/></svg><b>${tr("Nothing in the bag yet", "बैग अभी खाली है", "बॅग अजून रिकामी आहे", "Bag abhi khaali hai")}</b><p>${tr("Ask Genie or add a dish to get started.", "जिनी से पूछें या कोई डिश जोड़ें।", "जिनीला विचारा किंवा एखादा पदार्थ निवडा.", "Genie se poochho ya dish add karo.")}</p></div>`;
 }
 document.onclick = async (e) => {
   const b = e.target.closest("button");
@@ -374,7 +390,7 @@ document.onclick = async (e) => {
     $("#historyBtn").click();
   }
   if (b.id === "review") ask("Review");
-  if (b.closest(".chips")) ask(b.textContent);
+  if (b.closest(".chips") && !send) ask(b.textContent);
   if (send) ask(send);
 };
 function bubble(text, cls = "reply") {
@@ -461,6 +477,27 @@ async function ask(text) {
       }
       answer.after(actions);
     }
+    if (
+      kind === "address_confirm" ||
+      kind === "address" ||
+      kind === "service" ||
+      kind === "preview"
+    ) {
+      const before = profile.city;
+      ({ profile, orders } = await api("me"));
+      $("#city").textContent = profile.city;
+      if (before !== profile.city) {
+        kitchens = (await api("search_restaurants", [])).restaurants;
+        cards();
+      }
+      await syncOrders();
+    }
+    if (kind === "address_confirm") {
+      answer.insertAdjacentHTML(
+        "afterend",
+        `<div id="actions"><button class="primary" data-send="yes">${tr("Save address", "पता सेव करें", "पत्ता जतन करा", "Address save karo")}</button><button data-send="no">${tr("Keep old address", "पुराना पता रखें", "जुना पत्ता ठेवा", "Purana rakho")}</button></div>`,
+      );
+    }
     if (kind === "placed") {
       await syncOrders();
       answer.insertAdjacentHTML(
@@ -480,7 +517,11 @@ async function ask(text) {
         `<div id="actions"><button class="primary" data-send="yes">${tr("Yes, confirm", "हाँ", "हो", "Haan")}</button> <button data-send="no">${tr("No, keep cart", "नहीं", "नाही", "Nahi")}</button></div>`,
       );
     if (kind === "preview")
-      $("#actions").insertAdjacentHTML("afterbegin", paymentOptions() + "<br>");
+      $("#actions").insertAdjacentHTML(
+        "afterbegin",
+        paymentOptions() +
+          `<button data-send="change address">${tr("Change address", "पता बदलें", "पत्ता बदला", "Address badlo")}</button><br>`,
+      );
     if (speak && window.speechSynthesis) {
       const voice = new SpeechSynthesisUtterance(reply);
       voice.lang = locale();
@@ -505,16 +546,25 @@ $("#speaker").onclick = () => {
 $("#voice").onclick = () => {
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Speech) return notice("Try voice in Chrome over HTTPS.");
+  if (busy || $("#voice").classList.contains("active")) return;
+  window.speechSynthesis?.cancel();
   const rec = new Speech();
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
   rec.lang = locale();
   rec.onresult = (e) => {
     $("#prompt").value = e.results[0][0].transcript;
-    $("#prompt").focus();
+    if (e.results[0].isFinal !== false) {
+      const transcript = $("#prompt").value;
+      rec.stop();
+      ask(transcript);
+    }
   };
   rec.onend = () => $("#voice").classList.remove("active");
   rec.onerror = () => notice("Check your microphone permissions.");
   rec.start();
   $("#voice").classList.add("active");
+  notice(tr("Listening…", "सुन रहा हूँ…", "ऐकतोय…", "Sun raha hoon…"));
 };
 async function events() {
   let last = orders[0]?.order_id + orders[0]?.status;
@@ -547,6 +597,51 @@ async function init() {
   }
   ({ profile, orders } = await api("me"));
   document.documentElement.lang = locale();
+  const hero = $(".hero h1");
+  hero.innerHTML = tr(
+    "What are you<br>craving<span> today?</span>",
+    "आज क्या<br><span>खाना है?</span>",
+    "आज काय<br><span>खायचंय?</span>",
+    "Aaj kya<br><span>khaoge?</span>",
+  );
+  hero.style.maxWidth = "62%";
+  if (["mr", "hi"].includes(profile.language)) {
+    hero.style.letterSpacing = "normal";
+    hero.style.lineHeight = "1.24";
+  }
+  $(".hero label").lastChild.textContent = tr(
+    " Ask Genie",
+    " जिनी से पूछें",
+    " जिनीला विचारा",
+    " Genie se poochho",
+  );
+  $(".hero p").style.maxWidth = "60%";
+  $(".hero p").textContent = tr(
+    "Tell me your budget, mood or dietary needs.",
+    "अपना बजट और खाने की पसंद बताइए।",
+    "तुमचं बजेट आणि खाण्याची आवड सांगा.",
+    "Apna budget aur pasand batao.",
+  );
+  $("aside h2").lastChild.textContent = tr(
+    "Your cart",
+    "आपका बैग",
+    "तुमची बॅग",
+    "Aapka bag",
+  );
+  $(".prefs b").textContent = tr(
+    "Meal preferences",
+    "खाने की पसंद",
+    "खाण्याची आवड",
+    "Khaane ki pasand",
+  );
+  $(".prefs small").textContent = tr(
+    "Checked against listed ingredients. Cross-contact isn’t verified.",
+    "सामग्री की सूची जाँची गई है। एलर्जी वाले पदार्थों के संपर्क की गारंटी नहीं है।",
+    "घटकांची यादी तपासली आहे. इतर पदार्थांशी संपर्क होणार नाही याची खात्री नाही.",
+    "Ingredients check kiye hain. Cross-contact verify nahi hua.",
+  );
+  $("#reset").textContent =
+    "＋ " + tr("New chat", "नई बातचीत", "नवीन संभाषण", "Nayi chat");
   $("#prompt").placeholder = tr(
     "Ask Genie for a meal…",
     "आज क्या खाना है?",
@@ -577,13 +672,27 @@ async function init() {
     if (prompts[i]) b.textContent = prompts[i];
   });
 
-  $("#account").textContent = guest ? "Sign in" : "Sign out";
+  for (const [cmd, label] of [
+    ["help", tr("What can I ask?", "क्या पूछूँ?", "काय विचारू?", "Kya poochhu?")],
+    [
+      "change address",
+      tr("Change address", "पता बदलें", "पत्ता बदला", "Address badlo"),
+    ],
+  ]) {
+    const b = document.createElement("button");
+    b.dataset.send = cmd;
+    b.textContent = label;
+    $(".chips").append(b);
+  }
+  $("#account").textContent = guest
+    ? tr("Sign in", "लॉग इन", "लॉग इन", "Sign in")
+    : tr("Sign out", "लॉग आउट", "लॉग आउट", "Sign out");
   $("#city").textContent = profile.city;
   $("#diet").textContent = profile.diet;
   $("#tags").innerHTML = [
     languages[profile.language || "en"],
     profile.diet,
-    "₹" + profile.budget + " budget",
+    "₹" + profile.budget + tr(" budget", " बजट", " बजेट", " budget"),
     ...profile.allergens.map((x) => "No " + x),
   ]
     .map((x) => "<span>" + esc(x) + "</span>")
