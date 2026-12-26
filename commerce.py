@@ -71,6 +71,7 @@ Qty = Annotated[int, Field(ge=0, le=99)]
 
 
 class Profile(BaseModel):
+    language: Literal["en", "hi", "mr", "hinglish"] = "en"
     diet: Diet = "veg"
     city: str = "Bengaluru"
     address: str = Field(default="City centre", max_length=180, min_length=1)
@@ -138,6 +139,8 @@ def travel(r, p):
 
 
 class Dish(BaseModel):
+    kitchen_name: str = ""
+    origin_city: str = ""
     id: str
     restaurant_id: str
     name: str
@@ -178,6 +181,7 @@ class Result(BaseModel):
     expires_at: float | None = None
     extra_confirmation_required: bool = False
     order_id: str | None = None
+    order_label: str = ""
     status: str | None = None
 
 
@@ -275,11 +279,18 @@ def cart(s):
     for i in s["cart"]:
         d = dishes[i]
         r = restaurants[d["restaurant_id"]]
-        if not r["is_open"] or r["city"] != p["city"]:
+        if not r["is_open"]:
             return fail("Kitchen closed or outside your city.")
         if not allowed(d, p["diet"], p["allergens"]):
             return fail("Blocked by your diet or allergens.")
-        items.append(Dish(**d, eta_minutes=d["prep_minutes"] + travel(r, p)))
+        items.append(
+            Dish(
+                **d,
+                kitchen_name=r["name"],
+                origin_city=r["city"],
+                eta_minutes=d["prep_minutes"] + travel(r, p),
+            )
+        )
     total = sum(d.price * s["cart"][d.id] for d in items)
     return Result(
         items=items,
@@ -312,6 +323,12 @@ def add_to_cart(
     with state(True) as s:
         if dish_id not in dishes:
             return fail("Unknown dish.")
+        if (
+            dish_id not in s["cart"]
+            and restaurants[dishes[dish_id]["restaurant_id"]]["city"]
+            != s["profile"]["city"]
+        ):
+            return fail("Choose a local kitchen for new items.")
         draft = s["cart"].copy()
         if replace_dish_id:
             if replace_dish_id not in draft:
@@ -386,6 +403,9 @@ def place_order(confirmation_id: str, confirm_extra: bool = False) -> Result:
                 extra_confirmation_required=True,
             )
         result.order_id = secrets.token_hex(8)
+        result.order_label = label(
+            result.items[0].name, len(result.items), len(s["orders"]) + 1
+        )
         result.status = "PLACED"
         from receipts import queue_receipt
 
@@ -395,6 +415,14 @@ def place_order(confirmation_id: str, confirm_extra: bool = False) -> Result:
         )
         s.update(cart={}, preview=None, chat_id=None, choices=[])
         return result
+
+
+def label(name, count, number):
+    return (
+        name.split(" (")[0]
+        + (f" +{count-1}" if count > 1 else "")
+        + f" · TG-{1000+number}"
+    )
 
 
 def order(order_id, cancel=False):

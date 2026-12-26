@@ -29,7 +29,7 @@ def queue_receipt(user, order):
 
 
 def message(order, email):
-    oid = order["order_id"]
+    oid = order.get("order_label") or "Your order"
     items = []
     for dish in order["items"]:
         qty = order["quantities"][dish["id"]]
@@ -38,7 +38,7 @@ def message(order, email):
     total = f"Total ₹{order['total']} · {order['payment']}"
     link = "https://twiggy-genie-9ppt.onrender.com/"
     note = "Demo order only. No payment or delivery will take place."
-    subject = f"Twiggy Genie · Order #{oid[-6:]} confirmed"
+    subject = f"Twiggy Genie · {oid} confirmed"
     plain = "\n".join(
         [
             subject,
@@ -55,7 +55,7 @@ def message(order, email):
     html = f"""<div style="background:#fff5ea;padding:24px;font:16px Arial;color:#29221c">
     <div style="max-width:520px;margin:auto;background:white;padding:24px;border-radius:20px">
     <strong style="color:#c83a16;font-size:22px">Twiggy Genie</strong>
-    <h2>Order confirmed</h2><p>Order #{escape(oid[-6:])}</p>{rows}
+    <h2>Order confirmed</h2><p>{escape(oid)}</p>{rows}
     <p><b>{escape(total)}</b></p>
     <p>Sign in and open Orders to see your live status.</p>
     <a style="display:inline-block;background:#c83a16;color:white;padding:12px 16px;border-radius:10px;text-decoration:none" href="{link}">Open Twiggy Genie →</a>
@@ -86,7 +86,7 @@ async def deliver(order, email):
             return "Sandbox validated · not sent"
         if r.status_code == 202:
             return "Email accepted"
-        return "Email failed"
+        return f"Email failed (HTTP {r.status_code})"
 
 
 async def worker():

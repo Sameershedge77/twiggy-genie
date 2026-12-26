@@ -4,6 +4,7 @@ import re, datetime, os, httpx
 from commerce import mcp, state, restaurants, dishes, Result
 from pydantic import BaseModel, Field
 from typing import Literal
+from languages import normalize_request, description
 from difflib import SequenceMatcher, get_close_matches
 
 
@@ -44,7 +45,13 @@ async def interpret(text):
                     "messages": [
                         {
                             "role": "system",
-                            "content": "Correct misspelled dish names and interpret Hindi, English and Hinglish. For ambiguous requests use an empty query. Translate the food request into search filters. Query is a short English dish or cuisine substring. Allergens are exclusions. Never relax constraints.",
+                            "content": "Correct misspelled dish names and interpret Hindi, English and Hinglish. For ambiguous requests use an empty query. Infer the Indian menu dish from its description, even without the name. Use the nearest matching canonical dish or a short food keyword. For example steamed rice cakes means idli, lentil crepe with potato means masala dosa. Menu: "
+                            + ", ".join(
+                                sorted(
+                                    {d["name"].split(" (")[0] for d in dishes.values()}
+                                )
+                            )
+                            + ". Translate the food request into search filters. Query is a short English dish or cuisine substring. Allergens are exclusions. Never relax constraints.",
                         },
                         {"role": "user", "content": text},
                     ],
@@ -127,7 +134,7 @@ def kitchen(text):
 
 
 async def plan(text, call):
-    t = text.lower().strip().rstrip("!?. ").replace("biryanis", "biryani")
+    t = normalize_request(text)
     with state(True) as s:
         p = s["profile"]
         pending = s.get("chat_id")
@@ -154,7 +161,7 @@ async def plan(text, call):
             return ("extra" if o.extra_confirmation_required else "blocked"), o.error
         return (
             "placed",
-            f"Order {o.order_id} placed for ₹{o.total}. I’ll keep you posted here.",
+            f"{o.order_label} placed for ₹{o.total}. I’ll keep you posted here.",
         )
     if t in ["no", "nahi", "stop", "cancel"]:
         return "stopped", "I haven’t placed anything. Your cart is unchanged."
@@ -164,7 +171,7 @@ async def plan(text, call):
             o = await call("cancel_order", order_id=o.order_id)
         return (
             "tracking",
-            o.error or f"Order {o.order_id} · {o.status.replace('_',' ').title()}",
+            o.error or f"{o.order_label} · {o.status.replace('_',' ').title()}",
         )
 
     async def preview():
@@ -316,6 +323,12 @@ async def plan(text, call):
         )
         if qty:
             n = number(qty[1])
+        portions = re.search(
+            r"\b(one|two|three|four|five|ek|do|[1-9]) (?=kadai|paneer|idli|masala|dosa|biryani|chicken|vada|pav|gulab|pani|veg)",
+            t,
+        )
+        if portions:
+            n = number(portions[1])
         if re.search(r"\b(for|order) (?:a |one )?\d+ minutes?", t):
             n = 1
     if not 1 <= n <= 99:
@@ -367,7 +380,7 @@ async def plan(text, call):
         | {"chicken biryani", "hakka noodles", "fried rice"},
         key=lambda w: (-len(w), w),
     )
-    query = next((w for w in terms if w in t), None)
+    query = description(t) or next((w for w in terms if w in t), None)
     if query:
         options["query"] = query
     if re.search(r"\b(non[ -]?veg|non[ -]?vegetarian)\b", t) and p["diet"] != "nonveg":

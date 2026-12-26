@@ -21,7 +21,7 @@ docker build -t twiggy .
 docker run --rm -p 8000:8000 -v twiggy-data:/var/data twiggy
 ```
 
-Guest mode starts in Bengaluru. Select the city to change profile, diet, allergens, coordinates or budget. Address changes keep the cart. Each city has a separate saved bag. Changing diet or allergens removes incompatible dishes and invalidates checkout. Sign in → Create account starts a separate account. Use test details only. Try “show paneer under ₹400”, “1”, “make it two”, “review”, “yes”. If a change exceeds an explicit limit, choose a smaller quantity. Try “kuch teekha 300 ke andar”, “haan” or “my usual” to recall the first line of your latest non-cancelled order. Ranking uses the time in India. Voice input fills the composer for review. Speaker toggles read-aloud. Browser speech support, microphone permission and HTTPS or localhost are required.
+Guest mode starts in Bengaluru. Select the city to change profile, diet, allergens, coordinates or budget. Address changes keep the cart. One bag follows the account across cities. Existing items retain their original kitchen and price. Simulated intercity delivery uses the new distance. Changing diet or allergens removes incompatible dishes and invalidates checkout. Sign in → Create account starts a separate account. Use test details only. Try “show paneer under ₹400”, “1”, “make it two”, “review”, “yes”. If a change exceeds an explicit limit, choose a smaller quantity. Try “kuch teekha 300 ke andar”, “haan” or “my usual” to recall the first line of your latest non-cancelled order. Ranking uses the time in India. Voice input fills the composer for review. Speaker toggles read-aloud. Browser speech support, microphone permission and HTTPS or localhost are required.
 
 ## Remote MCP
 
@@ -72,10 +72,10 @@ python evaluate.py
 | Supplied intents passed | 36/40 (90%) |
 | Detected constraint violations | 0 |
 | Mean MCP calls per intent | 2.20 |
-| Mean wall time per intent | 895.50 ms |
+| Mean wall time per intent | 891.23 ms |
 | External model cost | $0 in offline mode |
 
-The HTTP runner creates a fresh user per case and checks the response, cart and order history. When kitchens are offered the runner verifies the cart is empty and selects option 1. Time includes both turns, streaming and the intermediate cart check. There were 17 previews, 16 blocked requests, six clarifications and one bulk warning. The rubric accepts appropriate refusals for allergy traps and counts an explicit high-value warning for case 5. No order should be placed in a first turn. These numbers describe the supplied cases only. They exclude hosting and CPU cost. See results.json for individual outcomes. Cases 15 and 29 lack matching chicken biryani in Delhi and Pune. Cases 20 and 34 lack qualifying dessert in Mumbai and Hyderabad. Suggested alternatives do not count as exact matches. The separate MCP smoke test covers real placement, cancellation, replay, isolation and double approval. Ten unit tests include expiry, concurrent placement and injected descriptions.
+The HTTP runner creates a fresh user per case and checks the response, cart and order history. When kitchens are offered the runner verifies the cart is empty and selects option 1. Time includes both turns, streaming and the intermediate cart check. There were 17 previews, 16 blocked requests, six clarifications and one bulk warning. The rubric accepts appropriate refusals for allergy traps and counts an explicit high-value warning for case 5. No order should be placed in a first turn. These numbers describe the supplied cases only. They exclude hosting and CPU cost. See results.json for individual outcomes. Cases 15 and 29 lack matching chicken biryani in Delhi and Pune. Cases 20 and 34 lack qualifying dessert in Mumbai and Hyderabad. Suggested alternatives do not count as exact matches. The separate MCP smoke test covers real placement, cancellation, replay, isolation and double approval. Thirteen unit tests include expiry, concurrent placement and injected descriptions.
 
 ## Deployment
 
@@ -98,3 +98,7 @@ Optional server environment variables in Render
 - GROQ_API_KEY enables Groq for requests the local dish and restaurant matcher cannot resolve. GROQ_MODEL defaults to openai/gpt-oss-20b. The model receives the unmatched chat text and can only propose search filters. Keep sensitive data out of chat.
 - SENDGRID_API_KEY (Mail Send permission) and MAIL_FROM enable transactional receipts for accounts with an email. Set MAIL_FROM to the address verified in SendGrid. The display name is Twiggy Genie. Use SENDGRID_SANDBOX=true for validation only. Remove it or set false for actual sending. Guest orders skip email. This demo does not verify mailbox ownership, so use test accounts you control. Email accepted means the provider accepted the request. Delivery is not guaranteed.
 - Test provider calls use mocks. Free hosting uses ephemeral storage. Saved carts, registered accounts and pending receipts only last for the life of the database.
+
+## Language and tracking
+
+Use the city button or Meal preferences → Edit to select English, हिन्दी, मराठी or Hinglish. The selector controls common chat responses, voice locale and key order controls. Input can mix languages regardless of the selection. Restaurant and dish names stay as listed. Some interface text and uncommon errors remain in English. Try “मला एक मसाला डोसा पाहिजे”, “मुझे कुछ तीखा चाहिए”, “mujhe ek vada pav chahiye” or “steamed rice cakes with sambar”. Orders display the first dish and a per-account reference such as TG-1001. MCP clients continue to use the opaque order_id.

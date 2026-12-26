@@ -23,6 +23,7 @@ from commerce import (
     status,
 )
 from agent import plan
+from languages import localized
 from commerce import allowed, dishes
 from typing import Literal
 
@@ -155,7 +156,6 @@ def me():
     with state() as s:
         return {
             "profile": s["profile"],
-            "saved_cities": [city for city, bag in s.get("saved", {}).items() if bag],
             "payment": s.get("payment", "Cash on delivery"),
             "orders": [
                 {**o["receipt"], "status": status(o)}
@@ -167,18 +167,14 @@ def me():
 @app.put("/api/profile")
 def update(body: Profile):
     with state(True) as s:
-        old = s["profile"]["city"]
-        bags = s.setdefault("saved", {})
-        bags[old] = s["cart"]
-        for city, bag in bags.items():
-            bags[city] = {
-                i: q
-                for i, q in bag.items()
-                if allowed(dishes[i], body.diet, body.allergens)
-            }
+        s.pop("saved", None)
         s.update(
             profile=body.model_dump(),
-            cart=bags.pop(body.city, {}),
+            cart={
+                i: q
+                for i, q in s["cart"].items()
+                if allowed(dishes[i], body.diet, body.allergens)
+            },
             preview=None,
             chat_id=None,
             choices=[],
@@ -224,7 +220,7 @@ async def events():
         last = ""
         while True:
             o = track_order()
-            key = (o.order_id, o.status)
+            key = (o.order_id, o.status, o.order_label)
             if key != last and o.ok:
                 yield "data: " + json.dumps(key) + "\n\n"
             else:
@@ -265,7 +261,10 @@ async def chat(body: Chat):
         async def run():
             try:
                 async with locks[uid.get() % 128]:
+                    with state() as s:
+                        language = s["profile"].get("language", "en")
                     kind, message = await plan(body.text, call)
+                    message = localized(kind, message, language)
                 for word in re.findall(r"\S+\s*", message):
                     await q.put(dict(delta=word))
                     await asyncio.sleep(0.012)

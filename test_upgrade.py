@@ -15,8 +15,9 @@ class Upgrade(unittest.TestCase):
         update(Profile(address="New address"))
         self.assertEqual(view_cart().quantities, {"D0001": 1})
         self.assertFalse(place_order(key).ok)
-        update(Profile(city="Mumbai"))
-        self.assertFalse(view_cart().items)
+        update(Profile(city="Mumbai", address="New home"))
+        self.assertEqual(view_cart().quantities, {"D0001": 1})
+        self.assertEqual(preview_order().address, "New home, Mumbai")
         update(Profile())
         self.assertEqual(view_cart().quantities, {"D0001": 1})
         update(Profile(diet="jain"))
@@ -78,7 +79,7 @@ class Upgrade(unittest.TestCase):
             )
             self.assertIn("₹343", body["content"][1]["value"])
             post.return_value = httpx.Response(403)
-            self.assertEqual(asyncio.run(send()), "Email failed")
+            self.assertEqual(asyncio.run(send()), "Email failed (HTTP 403)")
             with patch.dict(os.environ, {"SENDGRID_SANDBOX": "true"}):
                 post.return_value = httpx.Response(200)
                 self.assertIn("not sent", asyncio.run(send()))
@@ -87,3 +88,34 @@ class Upgrade(unittest.TestCase):
                         "enable"
                     ]
                 )
+
+    def test_languages(self):
+        from languages import normalize_request as n, localized
+
+        for phrase in [
+            "मला दोन मसाला डोसे",
+            "मुझे दो मसाला डोसा",
+            "two masala dosa",
+            "mujhe do masala dosa",
+        ]:
+            self.assertIn("masala dosa", n(phrase))
+        for phrase in ["हो", "हाँ", "haan", "yes"]:
+            self.assertEqual(n(phrase), "yes")
+        for phrase in ["हो पण थांब", "हाँ लेकिन नहीं", "haan par ruko", "yes but wait"]:
+            self.assertNotEqual(n(phrase), "yes")
+        self.assertIn("मिनिटे", localized("choices", "20 min", "mr"))
+
+    def test_descriptions(self):
+        from languages import description
+
+        for text, name in [
+            ("soft steamed rice cakes with sambar", "idli"),
+            ("crispy lentil crepe with potato filling", "masala dosa"),
+            ("potato fritter in a bun", "vada pav"),
+            ("crispy shells with tangy water", "pani puri"),
+        ]:
+            self.assertEqual(description(text), name)
+
+    def test_reference(self):
+        receipt = place_order(preview_order().confirmation_id)
+        self.assertEqual(receipt.order_label, "Mysore Masala Dosa · TG-1001")
