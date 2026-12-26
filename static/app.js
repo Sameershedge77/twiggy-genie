@@ -377,7 +377,7 @@ document.onclick = async (e) => {
         (step
           ? "&mode=set&quantity=" + (cart.quantities[step] + Number(b.value))
           : ""),
-      {},
+      [], // The POST body is the optional list of extra meal dish IDs.
     );
     await refresh();
     if (add) {
